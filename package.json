@@ -1,0 +1,38 @@
+{
+  "name": "tapeo",
+  "productName": "Tapeo",
+  "version": "0.0.7",
+  "description": "Unofficial desktop client for Microsoft 365 web apps on Linux",
+  "author": "Sebastian Jung",
+  "license": "MIT",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node tools/make-icons.mjs",
+    "test": "node test/smoke.mjs",
+    "dist": "electron-builder --linux AppImage --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.3.4",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.junki173.tapeo",
+    "productName": "Tapeo",
+    "executableName": "tapeo",
+    "files": [
+      "src/**",
+      "assets/**",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "icon": "assets/icons/tapeo.png",
+      "artifactName": "tapeo-x86_64.${ext}"
+    },
+    "publish": null
+  }
+}

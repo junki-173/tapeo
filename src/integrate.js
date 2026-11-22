@@ -1,0 +1,90 @@
+// Starter und Symbole im Benutzerordner.
+// Die Starter unter ~/.local/share/applications braucht die Taskleiste immer, um einem
+// Fenster das richtige Symbol zuzuordnen; ob sie im Startmenü erscheinen, regelt NoDisplay.
+// Zusätzlich auf Wunsch Verknüpfungen auf dem Schreibtisch.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFileSync, execFile } = require('node:child_process');
+const { app } = require('electron');
+
+const ICONS = path.join(__dirname, '..', 'assets', 'icons');
+const data = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+function desktopDir() {
+  if (process.env.TAPEO_TEST_DATA) return path.join(process.env.TAPEO_TEST_DATA, 'Desktop');
+  try { const d = execFileSync('xdg-user-dir', ['DESKTOP'], { encoding: 'utf8', timeout: 2000 }).trim(); if (d && d !== os.homedir()) return d; } catch {}
+  return path.join(os.homedir(), 'Desktop');
+}
+
+function command() {
+  if (process.env.APPIMAGE) return [process.env.APPIMAGE];
+  return app.isPackaged ? [process.execPath] : [process.execPath, app.getAppPath()];
+}
+const q = s => '"' + String(s).replace(/(["\\`$])/g, '\\$1') + '"';
+
+function iconFile(id) {
+  for (const f of [path.join(ICONS, id + '.png'), path.join(ICONS, 'web.png')]) if (fs.existsSync(f)) return f;
+  return null;
+}
+// tapeo-graint: alter Name der tapaint-Kachel (bis 0.0.7), wird beim nächsten Anlegen weggeräumt.
+const OLD = ['tapeo-graint'];
+const names = apps => ['tapeo', ...apps.map(a => 'tapeo-' + a.id), ...OLD];
+
+function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick = iconFile) {
+  const onDesk = new Set(Array.isArray(desktop) ? desktop : (desktop ? apps.map(a => a.id) : []));
+  const appDir = path.join(data(), 'applications');
+  const icoDir = path.join(data(), 'icons', 'hicolor', '256x256', 'apps');
+  const desk = desktopDir();
+  fs.mkdirSync(appDir, { recursive: true }); fs.mkdirSync(icoDir, { recursive: true });
+  const cmd = command().map(q).join(' ');
+  const text = (name, extra, icon, wm, cat, hide) => ['[Desktop Entry]', 'Type=Application', `Name=${name}`, `Exec=${cmd}${extra}`,
+    `Icon=${icon}`, `StartupWMClass=${wm}`, 'Terminal=false', `Categories=${cat};`, ...(hide ? ['NoDisplay=true'] : []), ''].join('\n');
+  // Symbol unter einem Namen mit Zeitstempel ablegen und mit vollem Pfad eintragen: ändert sich
+  // das Symbol, ändert sich der Pfad, und die Arbeitsfläche zeigt es sofort statt aus ihrem Zwischenspeicher.
+  const icon = (n, src) => {
+    let stamp = 0; try { stamp = Math.round(fs.statSync(src).mtimeMs); } catch {}
+    const file = path.join(icoDir, `${n}-${stamp}.png`);
+    for (const f of fs.readdirSync(icoDir)) if ((f === n + '.png' || new RegExp('^' + n + '-\\d+\\.png$').test(f)) && f !== path.basename(file)) { try { fs.unlinkSync(path.join(icoDir, f)); } catch {} }
+    if (!fs.existsSync(file)) fs.copyFileSync(src, file);
+    return file;
+  };
+  let changed = false;
+  const write = (f, t, mode) => { let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch {} if (old === t) return; fs.writeFileSync(f, t, mode ? { mode } : undefined); if (mode) fs.chmodSync(f, mode); changed = true; };
+  const put = (n, name, extra, cat, ico) => {
+    write(path.join(appDir, n + '.desktop'), text(name, extra, ico, n, cat, !menu));
+    const f = path.join(desk, n + '.desktop');
+    if (onDesk.has(n.replace(/^tapeo-/, '')) && n !== 'tapeo') { fs.mkdirSync(desk, { recursive: true }); write(f, text(name, extra, ico, n, cat, false), 0o755); }
+    else { try { fs.unlinkSync(f); } catch {} }
+  };
+  // Alte Namen (tapeo-graint) wegräumen.
+  for (const n of OLD) {
+    for (const d of [appDir, desk]) { try { fs.unlinkSync(path.join(d, n + '.desktop')); changed = true; } catch {} }
+    try { for (const f of fs.readdirSync(icoDir)) if (new RegExp('^' + n + '(-\\d+)?\\.png$').test(f)) fs.unlinkSync(path.join(icoDir, f)); } catch {}
+  }
+  const tIco = icon('tapeo', path.join(ICONS, 'tapeo.png'));
+  put('tapeo', 'Tapeo', '', 'Office', tIco);
+  // Beim Anmelden im Hintergrund starten (nur das Symbol im Infobereich).
+  const auto = path.join(process.env.TAPEO_TEST_DATA ? path.join(process.env.TAPEO_TEST_DATA, 'autostart') : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart'), 'tapeo.desktop');
+  if (autostart) { fs.mkdirSync(path.dirname(auto), { recursive: true }); fs.writeFileSync(auto, text('Tapeo', ' --hidden', tIco, 'tapeo', 'Office', false)); }
+  else { try { fs.unlinkSync(auto); } catch {} }
+  for (const a of apps) {
+    const src = pick(a.id) || path.join(ICONS, 'web.png');
+    put(`tapeo-${a.id}`, a.name, ` --tapeo-app=${a.id} --class=tapeo-${a.id}`, a.id === 'tapaint' ? 'Graphics' : 'Office', icon(`tapeo-${a.id}`, src));
+  }
+  // KDE liest Starter über einen eigenen Index; nach Änderungen neu aufbauen lassen (fehlt das Programm, egal).
+  if (changed && !process.env.TAPEO_TEST_DATA) {
+    for (const k of ['kbuildsycoca6', 'kbuildsycoca5']) { try { execFile(k, [], { timeout: 15000 }, () => {}).on('error', () => {}); } catch {} }
+  }
+}
+
+// Alles wieder entfernen (für eine spätere Deinstallation).
+function remove(apps) {
+  const dirs = [path.join(data(), 'applications'), desktopDir()];
+  const icoDir = path.join(data(), 'icons', 'hicolor', '256x256', 'apps');
+  for (const n of names(apps)) {
+    for (const d of dirs) { try { fs.unlinkSync(path.join(d, n + '.desktop')); } catch {} }
+    try { for (const f of fs.readdirSync(icoDir)) if (f === n + '.png' || new RegExp('^' + n + '-\\d+\\.png$').test(f)) fs.unlinkSync(path.join(icoDir, f)); } catch {}
+  }
+}
+
+module.exports = { apply, remove, command, iconFile, desktopDir };

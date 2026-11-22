@@ -1,0 +1,337 @@
+// Tapeo: ein Programm, zwei Betriebsarten.
+//   tapeo                      → Launcher (Kacheln, Konto, Einrichtung)
+//   tapeo --tapeo-app=<id>     → Fenster einer App als eigener Prozess
+// Eigener Prozess je App, weil Taskleisten (vor allem unter Wayland) das Symbol
+// an der Kennung des Prozesses festmachen. Den gemeinsamen Login regelt cookies.js.
+const { app, BrowserWindow, Menu, Tray, ipcMain, shell, session, Notification, nativeImage } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { spawn } = require('node:child_process');
+const catalog = require('./apps');
+const { Shared } = require('./cookies');
+const integrate = require('./integrate');
+const { init: logInit, log } = require('./log');
+
+const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
+const APP_ID = arg('tapeo-app');
+const BASE = process.env.TAPEO_TEST_HOME || path.join(app.getPath('appData'), 'tapeo');
+const APPS = catalog.load(path.join(BASE, 'apps.json'));
+const ME = APP_ID ? APPS.find(a => a.id === APP_ID) : null;
+
+if (APP_ID && !ME) { console.error(`Tapeo: unbekannte App "${APP_ID}"`); app.exit(2); }
+
+// Profil und Kennung müssen vor "ready" stehen.
+const PROFILE = ME ? path.join(BASE, 'apps', ME.id) : path.join(BASE, 'launcher');
+app.setPath('userData', PROFILE);
+const KENNUNG = ME ? `tapeo-${ME.id}` : 'tapeo';
+if (app.setDesktopName) app.setDesktopName(KENNUNG + '.desktop');
+
+const ICONS = path.join(__dirname, '..', 'assets', 'icons');
+const cfgFile = path.join(BASE, 'config.json');
+let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false };
+try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
+// Frühere Fassung: ein Schalter für alle.
+if (!Array.isArray(cfg.desktop)) cfg.desktop = cfg.desktop ? APPS.map(a => a.id) : [];
+// Bis 0.0.7 hieß die tapaint-Kachel graint.
+cfg.desktop = cfg.desktop.map(id => id === 'graint' ? 'tapaint' : id);
+// Mitgeliefert sind die Tapir-Symbole; mit dem Schalter "Original-Symbole" gilt, sobald vorhanden,
+// das von der Webseite selbst geholte Symbol (siteicon.js).
+const ownIcon = id => path.join(BASE, 'icons', id + '.png');
+// Mit Original-Symbolen erscheint nie ein Tapir als App-Symbol: bis das Original da ist, ein neutraler Platzhalter.
+const iconOf = id => {
+  if (id === 'tapeo') return path.join(ICONS, 'tapeo.png');
+  if (cfg.original) return fs.existsSync(ownIcon(id)) ? ownIcon(id) : path.join(ICONS, 'blank.png');
+  return integrate.iconFile(id) || path.join(ICONS, 'web.png');
+};
+const LOGIN_HOSTS = /(^|\.)(login\.microsoftonline\.com|login\.live\.com|login\.microsoft\.com|account\.live\.com|msauth\.net|msftauth\.net)$/;
+
+// Downloads ("Kopie herunterladen") landen ohne Rückfrage im Download-Ordner, mit Hinweis.
+function downloads() {
+  session.defaultSession.on('will-download', (_e, item) => {
+    const dir = app.getPath('downloads');
+    const name = item.getFilename() || 'download';
+    const ext = path.extname(name), base = path.basename(name, ext);
+    let file = path.join(dir, name);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(file);
+    item.once('done', (_e2, state) => {
+      log('Download', state, file);
+      if (!Notification.isSupported()) return;
+      const ok = state === 'completed';
+      const n = new Notification({ title: ok ? 'Gespeichert in Downloads' : 'Download fehlgeschlagen', body: path.basename(file), icon: iconOf(ME ? ME.id : 'tapeo') });
+      if (ok) n.on('click', () => shell.showItemInFolder(file));
+      n.show();
+    });
+  });
+}
+logInit(BASE, ME ? ME.id : 'launcher');
+log('Start', process.argv.slice(1).join(' '));
+const cleanUA = ua => ua.replace(/\s(Electron|tapeo|Tapeo)\/\S+/g, '');
+
+let shared = null;
+const epochFile = path.join(PROFILE, 'tapeo-epoch');
+
+function startApp(id, extra = []) {
+  const [exe, ...pre] = integrate.command();
+  const pass = process.argv.filter(a => a === '--no-sandbox' || a.startsWith('--ozone-platform'));
+  const child = spawn(exe, [...pre, `--tapeo-app=${id}`, `--class=tapeo-${id}`, ...pass, ...extra], {
+    detached: true, stdio: process.env.TAPEO_DEBUG ? 'inherit' : 'ignore', env: { ...process.env, CHROME_DESKTOP: `tapeo-${id}.desktop` },
+  });
+  child.on('error', e => log('Start von', id, 'fehlgeschlagen:', e.message));
+  log('starte', id, exe, pre.join(' '));
+  child.unref();
+}
+
+// Fenster für Webseiten (App-Fenster und Anmeldefenster des Launchers).
+function webWindow(url, title, icon, inside) {
+  const win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 640, minHeight: 420, title, icon, backgroundColor: '#f6f3ec', autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true },
+  });
+  const wc = win.webContents;
+  wc.setUserAgent(cleanUA(wc.getUserAgent()));
+  wc.on('did-fail-load', (_e, code, desc, u, main) => { if (main) log('Seite lädt nicht:', code, desc, u); });
+  wc.on('render-process-gone', (_e, d) => log('Seitenprozess beendet:', d.reason));
+  // Der Fenstertitel bleibt der App-Name mit dem Dokumenttitel dahinter.
+  win.on('page-title-updated', (e, t) => { e.preventDefault(); win.setTitle(t && t !== title ? `${t} – ${title}` : title); });
+  wc.setWindowOpenHandler(({ url: u }) => {
+    if (inside(u)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, title } };
+    if (/^https?:/.test(u)) shell.openExternal(u);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (e, u) => { if (!inside(u)) { e.preventDefault(); if (/^https?:/.test(u)) shell.openExternal(u); } });
+  wc.on('did-create-window', w => w.webContents.setUserAgent(cleanUA(w.webContents.getUserAgent())));
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown') return;
+    if (i.key === 'F5' || (i.control && i.key.toLowerCase() === 'r')) { wc.reload(); e.preventDefault(); }
+    else if (i.alt && i.key === 'ArrowLeft') { wc.navigationHistory.goBack(); e.preventDefault(); }
+    else if (i.alt && i.key === 'ArrowRight') { wc.navigationHistory.goForward(); e.preventDefault(); }
+  });
+  if (url) win.loadURL(url);
+  return win;
+}
+
+async function setupShared(onChange) {
+  shared = new Shared(BASE, catalog.syncDomains(), catalog.inDomains);
+  const ses = session.defaultSession;
+  await shared.pull(ses, epochFile);
+  shared.track(ses);
+  shared.watch(ses, epochFile, onChange);
+  // Vor dem Beenden die letzten Änderungen sichern, aber höchstens 2 s darauf warten.
+  let saved = false;
+  app.on('before-quit', e => {
+    if (saved) return;
+    e.preventDefault(); saved = true;
+    Promise.race([shared.flush(), new Promise(ok => setTimeout(ok, 2000))]).finally(() => app.quit());
+  });
+}
+
+// ---------- App-Betrieb ----------
+async function runApp() {
+  if (!app.requestSingleInstanceLock()) return app.quit();
+  await app.whenReady();
+  Menu.setApplicationMenu(null);
+  const inside = catalog.insideFor(ME);
+  const open = () => webWindow(ME.url, ME.name, iconOf(ME.id), inside);
+  // Fenster sofort zeigen, die Seite erst laden, wenn die Anmeldung übernommen ist.
+  const first = webWindow(null, ME.name, iconOf(ME.id), inside);
+  if (ME.sync) await setupShared(reset => { if (reset) BrowserWindow.getAllWindows().forEach(w => w.webContents.loadURL(ME.url)); });
+  downloads();
+  if (!first.isDestroyed()) first.loadURL(ME.url);
+  // Original-Symbol: einmal holen (höchstens alle 7 Tage neu), sobald die App-Seite selbst geladen ist.
+  if (cfg.original) {
+    let old = true; try { old = Date.now() - fs.statSync(ownIcon(ME.id)).mtimeMs > 7 * 864e5; } catch {}
+    const setAll = () => BrowserWindow.getAllWindows().forEach(w => { if (w.isVisible()) w.setIcon(nativeImage.createFromPath(iconOf(ME.id))); });
+    let busy = false;
+    const tryIcon = async () => {
+      if (!old || busy || first.isDestroyed()) return;
+      let host = ''; try { host = new URL(first.webContents.getURL()).hostname; } catch {}
+      if (!host || LOGIN_HOSTS.test(host)) return;
+      busy = true;
+      try { if (await require('./siteicon').fetchIcon(first.webContents, ownIcon(ME.id))) { old = false; setAll(); } }
+      catch (e) { log('Symbol:', e.message); }
+      busy = false;
+    };
+    first.webContents.on('did-finish-load', () => setTimeout(tryIcon, 1500));
+  }
+  // Zweiter Start derselben App: weiteres Fenster (z. B. zweites Dokument).
+  app.on('second-instance', open);
+  app.on('window-all-closed', () => app.quit());
+}
+
+// ---------- Launcher ----------
+const { AUTH } = require('./cookies');
+
+const iconStamp = id => { try { return Math.round(fs.statSync(iconOf(id)).mtimeMs); } catch { return 0; } };
+async function runLauncher() {
+  if (!app.requestSingleInstanceLock()) return app.quit();
+  await app.whenReady();
+  Menu.setApplicationMenu(null);
+  let win = null, loginWin = null, tray = null, quitting = false;
+  const pending = new Set();
+  // Starter erst nach der Entscheidung beim ersten Start anlegen.
+  const integ = () => { if (!cfg.welcomed) return; try { integrate.apply(APPS, cfg, iconOf); } catch (e) { log('Starter anlegen:', e.message); } };
+  const state = () => ({
+    apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray, autostart: cfg.autostart, welcome: !cfg.welcomed,
+    loading: cfg.original ? [...pending] : [], version: app.getVersion(),
+  });
+  const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
+
+  // Erst das Fenster, dann der Abgleich: der Start hängt nie an der Anmeldedatei.
+  shared = new Shared(BASE, catalog.syncDomains(), catalog.inDomains);
+  const create = () => {
+    win = new BrowserWindow({
+      width: 760, height: 720, minWidth: 520, minHeight: 420, title: 'Tapeo', icon: iconOf('tapeo'),
+      backgroundColor: '#f6f3ec',
+      webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'launcher', 'preload.js') },
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', e => e.preventDefault());
+    // Mit Symbol im Infobereich schließt das Kreuz nur das Fenster, Tapeo läuft weiter.
+    win.on('close', e => { if (tray && !quitting) { e.preventDefault(); win.hide(); } });
+    win.loadFile(path.join(__dirname, 'launcher', 'index.html'));
+  };
+
+  const msInside = catalog.insideFor({ url: 'https://www.office.com/', sync: true });
+  ipcMain.handle('state', () => state());
+  ipcMain.handle('open', (_e, id) => { if (APPS.some(a => a.id === id)) startApp(id); });
+  ipcMain.handle('login', () => {
+    if (loginWin && !loginWin.isDestroyed()) return loginWin.focus();
+    const w = loginWin = webWindow(process.env.TAPEO_TEST_LOGIN || 'https://www.office.com/login', 'Tapeo – Anmeldung', iconOf('tapeo'), msInside);
+    // Sobald die Anmeldung steht und die Seite die Anmeldeseiten verlässt, ist das Fenster fertig.
+    const check = async () => {
+      if (w.isDestroyed()) return;
+      let host = ''; try { host = new URL(w.webContents.getURL()).hostname; } catch {}
+      if (!host || LOGIN_HOSTS.test(host)) return;
+      const cs = await session.defaultSession.cookies.get({});
+      if (cs.some(c => AUTH.test(c.name)) && !w.isDestroyed()) { log('Anmeldung fertig, Fenster schließt'); w.close(); }
+    };
+    w.webContents.on('did-navigate', check);
+    w.webContents.on('did-finish-load', check);
+    w.on('closed', async () => { await shared.flush(); send(); fetchIcons(); });
+  });
+  ipcMain.handle('account', () => { webWindow('https://myaccount.microsoft.com/', 'Tapeo – Konto', iconOf('tapeo'), msInside); });
+  ipcMain.handle('logout', async () => {
+    try { await session.defaultSession.clearStorageData(); } catch (e) { log(e.message); }
+    const epoch = await shared.logout();
+    fs.writeFileSync(epochFile, String(epoch));
+    send();
+  });
+  const save = () => { try { fs.writeFileSync(cfgFile, JSON.stringify(cfg)); } catch {} };
+  const showWin = () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else create(); };
+  const setTray = () => {
+    if (!cfg.tray) { if (tray) { tray.destroy(); tray = null; } return; }
+    if (tray) return;
+    try {
+      tray = new Tray(nativeImage.createFromPath(path.join(ICONS, 'tapeo.png')).resize({ width: 64, height: 64 }));
+      tray.setToolTip('Tapeo');
+      tray.setContextMenu(Menu.buildFromTemplate([
+        ...APPS.map(a => ({ label: a.name, click: () => startApp(a.id) })), { type: 'separator' },
+        { label: 'Tapeo öffnen', click: showWin }, { label: 'Beenden', click: () => { quitting = true; app.quit(); } },
+      ]));
+      tray.on('click', showWin);
+    } catch (e) { log('Infobereich:', e.message); tray = null; }
+  };
+  // Original-Symbole im Hintergrund holen, ohne dass jemand die Apps öffnen muss: jede Seite
+  // einmal unsichtbar laden, Symbol nehmen, wieder schließen. Nacheinander, höchstens alle 7 Tage.
+  let fetching = false;
+  const isOld = id => { try { return Date.now() - fs.statSync(ownIcon(id)).mtimeMs > 7 * 864e5; } catch { return true; } };
+  const fetchIcons = async () => {
+    if (!cfg.original || fetching) return;
+    fetching = true;
+    pending.clear();
+    // Marke <id>.pub: Symbol stammt von der öffentlichen Adresse und wird nach der Anmeldung durch das der App-Seite ersetzt.
+    const pubMark = id => path.join(BASE, 'icons', id + '.pub');
+    const need = a => isOld(a.id) || (fs.existsSync(pubMark(a.id)) && shared.signedIn());
+    for (const a of APPS) if (need(a) && !(a.sync && !shared.signedIn() && fs.existsSync(ownIcon(a.id)))) pending.add(a.id);
+    send();
+    // 1. Runde, auch ohne Anmeldung: öffentliche Adressen.
+    for (const a of APPS) {
+      if (!cfg.original) break;
+      if (!a.pub || fs.existsSync(ownIcon(a.id))) continue;
+      try {
+        if (await require('./siteicon').fetchPublic(session.defaultSession, a.pub, ownIcon(a.id))) { fs.writeFileSync(pubMark(a.id), ''); if (!shared.signedIn()) pending.delete(a.id); send(); }
+      } catch (e) { log('Symbol', a.id, e.message); }
+    }
+    // 2. Runde: Symbol der App-Seite selbst (braucht bei Microsoft die Anmeldung).
+    for (const a of APPS) {
+      if (!cfg.original) break;
+      if (a.sync && !shared.signedIn()) continue;
+      if (!need(a)) continue;
+      const w = new BrowserWindow({ show: false, width: 1100, height: 800, webPreferences: { contextIsolation: true, sandbox: true } });
+      try {
+        w.webContents.setAudioMuted(true);
+        w.webContents.setUserAgent(cleanUA(w.webContents.getUserAgent()));
+        w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        // Erst zugreifen, wenn die Seite 4 s lang nicht mehr weitergeleitet hat: Zwischenseiten
+        // (Anmeldung, Weiterleitung) tragen ein anderes Symbol als die App.
+        const ok = await new Promise(res => {
+          const cap = setTimeout(() => res(false), 40000);
+          let quiet = null;
+          const settle = () => {
+            clearTimeout(quiet);
+            let host = ''; try { host = new URL(w.webContents.getURL()).hostname; } catch {}
+            if (host && !LOGIN_HOSTS.test(host)) quiet = setTimeout(() => { clearTimeout(cap); res(true); }, 4000);
+          };
+          w.webContents.on('did-finish-load', settle);
+          w.webContents.on('did-navigate', settle);
+          w.webContents.on('did-start-navigation', (_e, _u, _inPage, main) => { if (main) clearTimeout(quiet); });
+          w.loadURL(a.url).catch(() => {});
+        });
+        if (ok && await require('./siteicon').fetchIcon(w.webContents, ownIcon(a.id))) { try { fs.unlinkSync(pubMark(a.id)); } catch {} }
+        else if (!ok) log('Symbol: Seite nicht erreicht', a.id);
+      } catch (e) { log('Symbol', a.id, e.message); }
+      if (!w.isDestroyed()) w.destroy();
+      pending.delete(a.id); send();
+    }
+    pending.clear();
+    fetching = false; send();
+  };
+  ipcMain.handle('integrate', (_e, what, on) => {
+    if (!['menu', 'original', 'tray', 'autostart'].includes(what)) return;
+    cfg[what] = !!on; save();
+    if (what === 'tray') setTray();
+    if (what === 'original' && on) fetchIcons();
+    integ(); send();
+  });
+  // Erster Start: Entscheidung für die Symbole.
+  ipcMain.handle('welcome', (_e, original) => { cfg.welcomed = true; cfg.original = !!original; save(); integ(); send(); fetchIcons(); });
+  // Symbole verwerfen und neu holen.
+  ipcMain.handle('reicons', () => {
+    try { for (const f of fs.readdirSync(path.join(BASE, 'icons'))) fs.unlinkSync(path.join(BASE, 'icons', f)); } catch {}
+    integ(); send(); fetchIcons();
+  });
+  ipcMain.handle('desk', (_e, id, on) => {
+    if (!APPS.some(a => a.id === id)) return;
+    cfg.desktop = cfg.desktop.filter(x => x !== id); if (on) cfg.desktop.push(id);
+    save(); integ(); send();
+  });
+
+  if (!process.argv.includes('--hidden') || !cfg.tray) create();
+  downloads();
+  // Holt eine App ihr Original-Symbol, Starter und Kacheln nachziehen.
+  try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); }, 800); }); } catch {}
+  setTray();
+  app.on('second-instance', showWin);
+  app.on('window-all-closed', () => { if (!tray) app.quit(); });
+  if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);
+  // Starter immer anlegen: die Taskleiste braucht sie für die Symbole.
+  if (!process.env.TAPEO_NO_INTEGRATE) integ();
+
+  const ses = session.defaultSession;
+  await shared.pull(ses, epochFile);
+  shared.track(ses);
+  shared.watch(ses, epochFile, send);
+  let saved = false;
+  app.on('before-quit', e => {
+    quitting = true;
+    if (saved) return;
+    e.preventDefault(); saved = true;
+    Promise.race([shared.flush(), new Promise(ok => setTimeout(ok, 2000))]).finally(() => app.quit());
+  });
+  send();
+  fetchIcons();
+}
+
+if (ME) runApp(); else if (!APP_ID) runLauncher();

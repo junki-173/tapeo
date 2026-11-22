@@ -1,0 +1,13 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('tapeo', {
+  state: () => ipcRenderer.invoke('state'),
+  open: id => ipcRenderer.invoke('open', id),
+  login: () => ipcRenderer.invoke('login'),
+  logout: () => ipcRenderer.invoke('logout'),
+  account: () => ipcRenderer.invoke('account'),
+  integrate: (what, on) => ipcRenderer.invoke('integrate', what, on),
+  desk: (id, on) => ipcRenderer.invoke('desk', id, on),
+  welcome: orig => ipcRenderer.invoke('welcome', orig),
+  reicons: () => ipcRenderer.invoke('reicons'),
+  onState: fn => ipcRenderer.on('state', (_e, s) => fn(s)),
+});
