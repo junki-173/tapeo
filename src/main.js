@@ -40,7 +40,11 @@ const ownIcon = id => path.join(BASE, 'icons', id + '.png');
 // Mit Original-Symbolen erscheint nie ein Tapir als App-Symbol: bis das Original da ist, ein neutraler Platzhalter.
 const iconOf = id => {
   if (id === 'tapeo') return path.join(ICONS, 'tapeo.png');
-  if (cfg.original) return fs.existsSync(ownIcon(id)) ? ownIcon(id) : path.join(ICONS, 'blank.png');
+  if (cfg.original) {
+    if (fs.existsSync(ownIcon(id))) return ownIcon(id);
+    // Grau nur, solange noch gesucht wird; gab es nirgends ein Original (Marke <id>.none), lieber Tapsi als dauerhaft grau.
+    if (!fs.existsSync(path.join(BASE, 'icons', id + '.none'))) return path.join(ICONS, 'blank.png');
+  }
   return integrate.iconFile(id) || path.join(ICONS, 'web.png');
 };
 const LOGIN_HOSTS = /(^|\.)(login\.microsoftonline\.com|login\.live\.com|login\.microsoft\.com|account\.live\.com|msauth\.net|msftauth\.net)$/;
@@ -69,6 +73,8 @@ log('Start', process.argv.slice(1).join(' '));
 const cleanUA = ua => ua.replace(/\s(Electron|tapeo|Tapeo)\/\S+/g, '');
 
 let shared = null;
+// Private Microsoft-Konten haben für manche Apps eine eigene Adresse (urlMsa).
+const urlOf = a => (a.urlMsa && shared && shared.consumer) ? a.urlMsa : a.url;
 const epochFile = path.join(PROFILE, 'tapeo-epoch');
 
 function startApp(id, extra = []) {
@@ -132,12 +138,12 @@ async function runApp() {
   await app.whenReady();
   Menu.setApplicationMenu(null);
   const inside = catalog.insideFor(ME);
-  const open = () => webWindow(ME.url, ME.name, iconOf(ME.id), inside);
+  const open = () => webWindow(urlOf(ME), ME.name, iconOf(ME.id), inside);
   // Fenster sofort zeigen, die Seite erst laden, wenn die Anmeldung übernommen ist.
   const first = webWindow(null, ME.name, iconOf(ME.id), inside);
-  if (ME.sync) await setupShared(reset => { if (reset) BrowserWindow.getAllWindows().forEach(w => w.webContents.loadURL(ME.url)); });
+  if (ME.sync) await setupShared(reset => { if (reset) BrowserWindow.getAllWindows().forEach(w => w.webContents.loadURL(urlOf(ME))); });
   downloads();
-  if (!first.isDestroyed()) first.loadURL(ME.url);
+  if (!first.isDestroyed()) first.loadURL(urlOf(ME));
   // Original-Symbol: einmal holen (höchstens alle 7 Tage neu), sobald die App-Seite selbst geladen ist.
   if (cfg.original) {
     let old = true; try { old = Date.now() - fs.statSync(ownIcon(ME.id)).mtimeMs > 7 * 864e5; } catch {}
@@ -240,10 +246,19 @@ async function runLauncher() {
   const fetchIcons = async () => {
     if (!cfg.original || fetching) return;
     fetching = true;
+    // Symbole früherer Fassungen (uneinheitlich groß) einmal verwerfen und neu holen.
+    try {
+      const dir = path.join(BASE, 'icons'), mark = path.join(dir, '.v2');
+      fs.mkdirSync(dir, { recursive: true });
+      if (!fs.existsSync(mark)) { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.writeFileSync(mark, ''); }
+    } catch (e) { log('Symbole:', e.message); }
     pending.clear();
     // Marke <id>.pub: Symbol stammt von der öffentlichen Adresse und wird nach der Anmeldung durch das der App-Seite ersetzt.
     const pubMark = id => path.join(BASE, 'icons', id + '.pub');
-    const need = a => isOld(a.id) || (fs.existsSync(pubMark(a.id)) && shared.signedIn());
+    const noneMark = id => path.join(BASE, 'icons', id + '.none');
+    const fresh = f => { try { return Date.now() - fs.statSync(f).mtimeMs < 864e5; } catch { return false; } };
+    // Ohne Fund höchstens einmal am Tag neu suchen.
+    const need = a => !fresh(noneMark(a.id)) && (isOld(a.id) || (fs.existsSync(pubMark(a.id)) && shared.signedIn()));
     for (const a of APPS) if (need(a) && !(a.sync && !shared.signedIn() && fs.existsSync(ownIcon(a.id)))) pending.add(a.id);
     send();
     // 1. Runde, auch ohne Anmeldung: öffentliche Adressen.
@@ -277,12 +292,13 @@ async function runLauncher() {
           w.webContents.on('did-finish-load', settle);
           w.webContents.on('did-navigate', settle);
           w.webContents.on('did-start-navigation', (_e, _u, _inPage, main) => { if (main) clearTimeout(quiet); });
-          w.loadURL(a.url).catch(() => {});
+          w.loadURL(urlOf(a)).catch(() => {});
         });
         if (ok && await require('./siteicon').fetchIcon(w.webContents, ownIcon(a.id))) { try { fs.unlinkSync(pubMark(a.id)); } catch {} }
         else if (!ok) log('Symbol: Seite nicht erreicht', a.id);
       } catch (e) { log('Symbol', a.id, e.message); }
       if (!w.isDestroyed()) w.destroy();
+      if (!fs.existsSync(ownIcon(a.id))) { try { fs.writeFileSync(noneMark(a.id), ''); } catch {} }
       pending.delete(a.id); send();
     }
     pending.clear();
@@ -299,7 +315,7 @@ async function runLauncher() {
   ipcMain.handle('welcome', (_e, original) => { cfg.welcomed = true; cfg.original = !!original; save(); integ(); send(); fetchIcons(); });
   // Symbole verwerfen und neu holen.
   ipcMain.handle('reicons', () => {
-    try { for (const f of fs.readdirSync(path.join(BASE, 'icons'))) fs.unlinkSync(path.join(BASE, 'icons', f)); } catch {}
+    try { for (const f of fs.readdirSync(path.join(BASE, 'icons'))) if (f !== '.v2') fs.unlinkSync(path.join(BASE, 'icons', f)); } catch {}
     integ(); send(); fetchIcons();
   });
   ipcMain.handle('desk', (_e, id, on) => {

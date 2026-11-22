@@ -14,7 +14,9 @@ const APPS = [
   { id: 'word', pub: BRAND('word'), name: 'Word', glyph: 'doc', color: '#3f6fd9', url: 'https://www.office.com/launch/word', sync: true },
   { id: 'excel', pub: BRAND('excel'), name: 'Excel', glyph: 'grid', color: '#2f9e6b', url: 'https://www.office.com/launch/excel', sync: true },
   { id: 'powerpoint', pub: BRAND('powerpoint'), name: 'PowerPoint', glyph: 'slide', color: '#d9743f', url: 'https://www.office.com/launch/powerpoint', sync: true },
-  { id: 'outlook', pub: BRAND('outlook'), name: 'Outlook', glyph: 'mail', color: '#3fa7d9', url: 'https://outlook.office.com/mail/', sync: true },
+  { id: 'outlook', pub: BRAND('outlook'), name: 'Outlook', glyph: 'mail', color: '#3fa7d9', url: 'https://outlook.office.com/mail/',
+    // Private Konten haben ihr Postfach unter outlook.live.com; outlook.office.com führt sie nur auf eine Microsoft-Seite.
+    urlMsa: 'https://outlook.live.com/mail/', sync: true },
   { id: 'onenote', pub: BRAND('onenote'), name: 'OneNote', glyph: 'note', color: '#8b5fd9', url: 'https://www.office.com/launch/onenote', sync: true },
   { id: 'onedrive', pub: BRAND('onedrive'), name: 'OneDrive', glyph: 'cloud', color: '#4a8fe0', url: 'https://onedrive.live.com/', sync: true },
   { id: 'teams', pub: BRAND('teams'), name: 'Teams', glyph: 'chat', color: '#6a6fd9', url: 'https://teams.microsoft.com/', sync: true },

@@ -14,13 +14,15 @@ const { log } = require('./log');
 const key = c => `${c.name}\n${c.domain}\n${c.path}`;
 const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('Frist: ' + what)), ms))]);
 const AUTH = /^(ESTSAUTH|ESTSAUTHPERSISTENT|__Host-MSAAUTH|__Host-MSAAUTHP|MSPAuth|TAPEO_TEST_AUTH)$/;
+// Anmelde-Cookies eines privaten Microsoft-Kontos (login.live.com); Firmen- und Schulkonten haben nur ESTS….
+const MSA = /^(__Host-MSAAUTH|__Host-MSAAUTHP|MSPAuth|TAPEO_TEST_MSA)$/;
 
 class Shared {
   constructor(dir, domains, inDomains) {
     this.file = path.join(dir, 'session.bin');
     this.domains = domains; this.inDomains = inDomains;
     this.ops = new Map(); this.timer = null; this.known = new Map();
-    this.queue = Promise.resolve(); this.crypt = null; this.auth = false;
+    this.queue = Promise.resolve(); this.crypt = null; this.auth = false; this.consumer = false;
   }
   wants(c) { return this.inDomains(String(c.domain || '').replace(/^\./, ''), this.domains); }
   // Alles nacheinander, nie zwei Zugriffe gleichzeitig.
@@ -46,6 +48,7 @@ class Shared {
       const s = JSON.parse(txt);
       const out = { epoch: s.epoch | 0, cookies: Array.isArray(s.cookies) ? s.cookies : [] };
       this.auth = out.cookies.some(c => AUTH.test(c.name));
+      this.consumer = out.cookies.some(c => MSA.test(c.name));
       return out;
     } catch (e) { log('Anmeldedatei nicht lesbar:', e.message); return { epoch: 0, cookies: [], broken: true }; }
   }
@@ -61,6 +64,7 @@ class Shared {
     fs.writeFileSync(tmp, data, { mode: 0o600 });
     fs.renameSync(tmp, this.file);
     this.auth = s.cookies.some(c => AUTH.test(c.name));
+    this.consumer = s.cookies.some(c => MSA.test(c.name));
   }
 
   // Beim Start und bei jeder Änderung der Datei: Stand der anderen übernehmen.
