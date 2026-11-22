@@ -31,3 +31,6 @@ button.small { padding:3px 10px !important; font-size:13px !important; margin-to
 #welcome { position:fixed; inset:0; background:var(--bg); display:grid; place-items:center; padding:24px; z-index:5; }
 .wbox { max-width:460px; text-align:center; display:grid; gap:10px; justify-items:center; }
 .wbox img { width:96px; height:96px; } .wbox h2 { font-size:20px; margin:0; } .wbox p { margin:0; } .wbox .hint { color:var(--mut); font-size:12.5px; }
+.card .hint + .check, .chips + .hint { margin-top:6px; }
+#deskGnome { margin:-4px 0 10px; }
+input:disabled + * , .check:has(input:disabled) { color:var(--mut); }

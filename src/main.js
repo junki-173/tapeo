@@ -11,6 +11,8 @@ const catalog = require('./apps');
 const { Shared } = require('./cookies');
 const integrate = require('./integrate');
 const { init: logInit, log } = require('./log');
+const desk = require('./desktop');
+const comfort = require('./comfort');
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
@@ -28,7 +30,7 @@ if (app.setDesktopName) app.setDesktopName(KENNUNG + '.desktop');
 
 const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
-let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false };
+let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
 // Frühere Fassung: ein Schalter für alle.
 if (!Array.isArray(cfg.desktop)) cfg.desktop = cfg.desktop ? APPS.map(a => a.id) : [];
@@ -174,12 +176,15 @@ async function runLauncher() {
   await app.whenReady();
   Menu.setApplicationMenu(null);
   let win = null, loginWin = null, tray = null, quitting = false;
+  // Zeigt diese Oberfläche Symbole im Infobereich? Sonst nie im Hintergrund weiterlaufen.
+  const trayCan = await desk.trayOk();
+  if (!trayCan) log('Kein Infobereich auf dieser Oberfläche (' + desk.names() + '): tapeo endet mit dem Fenster');
   const pending = new Set();
   // Starter erst nach der Entscheidung beim ersten Start anlegen.
   const integ = () => { if (!cfg.welcomed) return; try { integrate.apply(APPS, cfg, iconOf); } catch (e) { log('Starter anlegen:', e.message); } };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray, autostart: cfg.autostart, welcome: !cfg.welcomed,
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), autostart: cfg.autostart, welcome: !cfg.welcomed,
     loading: cfg.original ? [...pending] : [], version: app.getVersion(),
   });
   const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
@@ -227,7 +232,7 @@ async function runLauncher() {
   const save = () => { try { fs.writeFileSync(cfgFile, JSON.stringify(cfg)); } catch {} };
   const showWin = () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else create(); };
   const setTray = () => {
-    if (!cfg.tray) { if (tray) { tray.destroy(); tray = null; } return; }
+    if (!cfg.tray || !trayCan) { if (tray) { tray.destroy(); tray = null; } return; }
     if (tray) return;
     try {
       tray = new Tray(nativeImage.createFromPath(path.join(ICONS, 'tapeo.png')).resize({ width: 64, height: 64 }));
@@ -305,8 +310,9 @@ async function runLauncher() {
     fetching = false; send();
   };
   ipcMain.handle('integrate', (_e, what, on) => {
-    if (!['menu', 'original', 'tray', 'autostart'].includes(what)) return;
+    if (!['menu', 'original', 'tray', 'autostart', 'clip'].includes(what)) return;
     cfg[what] = !!on; save();
+    if (what === 'clip') { (on ? comfort.startClip() : comfort.clipOff()).then(ok => { if (on && ok === false) { cfg.clip = false; save(); } send(); }); return; }
     if (what === 'tray') setTray();
     if (what === 'original' && on) fetchIcons();
     integ(); send();
@@ -324,11 +330,12 @@ async function runLauncher() {
     save(); integ(); send();
   });
 
-  if (!process.argv.includes('--hidden') || !cfg.tray) create();
+  if (!process.argv.includes('--hidden') || !cfg.tray || !trayCan) create();
   downloads();
   // Holt eine App ihr Original-Symbol, Starter und Kacheln nachziehen.
   try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); }, 800); }); } catch {}
   setTray();
+  if (cfg.clip) comfort.startClip().catch(e => log('Zwischenablage:', e.message));
   app.on('second-instance', showWin);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);
@@ -342,6 +349,7 @@ async function runLauncher() {
   let saved = false;
   app.on('before-quit', e => {
     quitting = true;
+    comfort.stopClip();
     if (saved) return;
     e.preventDefault(); saved = true;
     Promise.race([shared.flush(), new Promise(ok => setTimeout(ok, 2000))]).finally(() => app.quit());

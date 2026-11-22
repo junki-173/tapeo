@@ -26,9 +26,16 @@
     <h2>Verknüpfungen</h2>
     <p class="lab">Auf dem Schreibtisch:</p>
     <div id="desk" class="chips"></div>
+    <p class="hint" id="deskGnome" hidden>GNOME zeigt Schreibtisch-Symbole nur, wenn es dafür eingerichtet ist (Ubuntu: ja).</p>
     <label class="check"><input type="checkbox" id="menu"> Apps im Startmenü zeigen</label>
     <label class="check"><input type="checkbox" id="tray"> Im Infobereich weiterlaufen, wenn das Fenster geschlossen wird</label>
+    <p class="hint" id="trayNo" hidden>Deine Oberfläche zeigt keine Symbole im Infobereich. tapeo endet deshalb mit diesem Fenster. Unter GNOME hilft die Erweiterung „AppIndicator“.</p>
     <label class="check"><input type="checkbox" id="auto"> Beim Anmelden am Rechner im Hintergrund starten</label>
+  </section>
+  <section class="card">
+    <h2>Wie gewohnt</h2>
+    <label class="check"><input type="checkbox" id="clip"> Eine Zwischenablage wie unter Windows</label>
+    <p class="hint" id="clipHow"></p>
   </section>
   <section class="card">
     <h2>Symbole</h2>
@@ -48,7 +55,7 @@
       <button id="wOrig" class="quiet">Original-Symbole der Webseiten</button>
     </div>
     <p class="hint">Original-Symbole liefert Tapeo nicht mit: dein Rechner holt sie von den Webseiten selbst. Das lässt sich später jederzeit umstellen.</p>
-    <p class="hint">Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.</p>
+    <p class="hint" id="wTray">Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.</p>
   </div>
 </div>
 <script src="launcher.js"></script>

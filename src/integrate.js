@@ -7,6 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, execFile } = require('node:child_process');
 const { app } = require('electron');
+const { trust } = require('./desktop');
 
 const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const data = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
@@ -49,11 +50,11 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
     return file;
   };
   let changed = false;
-  const write = (f, t, mode) => { let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch {} if (old === t) return; fs.writeFileSync(f, t, mode ? { mode } : undefined); if (mode) fs.chmodSync(f, mode); changed = true; };
+  const write = (f, t, mode) => { let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch {} if (old === t) return false; fs.writeFileSync(f, t, mode ? { mode } : undefined); if (mode) fs.chmodSync(f, mode); changed = true; return true; };
   const put = (n, name, extra, cat, ico) => {
     write(path.join(appDir, n + '.desktop'), text(name, extra, ico, n, cat, !menu));
     const f = path.join(desk, n + '.desktop');
-    if (onDesk.has(n.replace(/^tapeo-/, '')) && n !== 'tapeo') { fs.mkdirSync(desk, { recursive: true }); write(f, text(name, extra, ico, n, cat, false), 0o755); }
+    if (onDesk.has(n.replace(/^tapeo-/, '')) && n !== 'tapeo') { fs.mkdirSync(desk, { recursive: true }); if (write(f, text(name, extra, ico, n, cat, false), 0o755) && !process.env.TAPEO_TEST_DATA) trust(f); }
     else { try { fs.unlinkSync(f); } catch {} }
   };
   // Alte Namen (tapeo-graint) wegräumen.

@@ -25,6 +25,10 @@ function paint(s) {
     l.append(c, document.createTextNode(' ' + a.name)); desk.append(l);
   }
   $('tray').checked = s.tray;
+  $('tray').disabled = !s.trayCan; $('trayNo').hidden = s.trayCan; $('wTray').hidden = !s.trayCan;
+  $('auto').parentElement.hidden = !s.trayCan;
+  $('deskGnome').hidden = !s.gnome;
+  $('clip').checked = s.clip; $('clip').disabled = !s.clipInfo.can; $('clipHow').textContent = s.clipInfo.how;
   $('auto').checked = s.autostart;
   $('reicons').hidden = !s.original;
   $('welcome').hidden = !s.welcome;
@@ -45,3 +49,4 @@ $('auto').addEventListener('change', e => window.tapeo.integrate('autostart', e.
 $('reicons').addEventListener('click', () => window.tapeo.reicons());
 $('wTapsi').addEventListener('click', () => window.tapeo.welcome(false));
 $('wOrig').addEventListener('click', () => window.tapeo.welcome(true));
+$('clip').addEventListener('change', e => window.tapeo.integrate('clip', e.target.checked));
