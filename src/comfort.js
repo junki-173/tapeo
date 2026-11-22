@@ -25,7 +25,7 @@ const HOW = {
   none: 'Auf dieser Oberfläche kann tapeo das leider nicht einstellen.',
 };
 
-let timer = null, child = null, last = null, on = false;
+let timer = null, child = null, last = null, on = false, cant = false;
 function stopClip() {
   on = false;
   clearInterval(timer); timer = null;
@@ -48,14 +48,19 @@ async function startClip() {
       busy = false;
     }, 400);
   } else if (mode === 'wl') {
+    let t0 = 0;
     const go = () => {
       if (!on) return;
+      t0 = Date.now();
       child = spawn('wl-paste', ['--watch', 'wl-copy', '--primary'], { stdio: 'ignore' });
       child.on('error', e => log('wl-paste:', e.message));
       // Der Dienst der Oberfläche kann neu starten; dann nach kurzer Pause wieder ansetzen.
       child.on('exit', () => { child = null; if (on) setTimeout(go, 5000); });
     };
     go();
+    // Kann die Oberfläche das Beobachten nicht (z. B. Weston), endet wl-paste sofort: dann ehrlich "geht nicht".
+    await new Promise(ok => setTimeout(ok, 1200));
+    if (!child && Date.now() - t0 >= 1000) { stopClip(); cant = true; log('Eine Zwischenablage: die Oberfläche lässt das Beobachten nicht zu'); return false; }
   } else if (mode === 'gnome') {
     await desk.run('gsettings', ['set', 'org.gnome.desktop.interface', 'gtk-enable-primary-paste', 'false']);
   } else { on = false; return false; }
@@ -69,6 +74,6 @@ async function clipOff() {
   if (clipMode() === 'gnome') await desk.run('gsettings', ['reset', 'org.gnome.desktop.interface', 'gtk-enable-primary-paste']);
   if (was) log('Eine Zwischenablage: aus');
 }
-const clipInfo = () => { const m = clipMode(); return { mode: m, can: ['x11', 'wl', 'gnome'].includes(m), how: HOW[m] || HOW.none }; };
+const clipInfo = () => { const m = cant ? 'none' : clipMode(); return { mode: m, can: ['x11', 'wl', 'gnome'].includes(m), how: HOW[m] || HOW.none }; };
 
 module.exports = { startClip, stopClip, clipOff, clipInfo, clipMode };
