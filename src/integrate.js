@@ -51,10 +51,13 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
   };
   let changed = false;
   const write = (f, t, mode) => { let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch {} if (old === t) return false; fs.writeFileSync(f, t, mode ? { mode } : undefined); if (mode) fs.chmodSync(f, mode); changed = true; return true; };
-  const put = (n, name, extra, cat, ico) => {
-    write(path.join(appDir, n + '.desktop'), text(name, extra, ico, n, cat, !menu));
+  // own: { exec, wm, hide } für Apps, die als eigenes Programm installiert sind (tapaint): Starter ruft das Programm
+  // direkt auf und erscheint nicht zusätzlich im Startmenü (das Programm legt dort seinen eigenen an).
+  const put = (n, name, extra, cat, ico, own) => {
+    const t = hide => own ? text(name, '', ico, own.wm, cat, hide).replace(/^Exec=.*$/m, 'Exec=' + q(own.exec)) : text(name, extra, ico, n, cat, hide);
+    write(path.join(appDir, n + '.desktop'), t(!menu || !!(own && own.hide)));
     const f = path.join(desk, n + '.desktop');
-    if (onDesk.has(n.replace(/^tapeo-/, '')) && n !== 'tapeo') { fs.mkdirSync(desk, { recursive: true }); if (write(f, text(name, extra, ico, n, cat, false), 0o755) && !process.env.TAPEO_TEST_DATA) trust(f); }
+    if (onDesk.has(n.replace(/^tapeo-/, '')) && n !== 'tapeo') { fs.mkdirSync(desk, { recursive: true }); if (write(f, t(false), 0o755) && !process.env.TAPEO_TEST_DATA) trust(f); }
     else { try { fs.unlinkSync(f); } catch {} }
   };
   // Alte Namen (tapeo-graint) wegräumen.
@@ -70,7 +73,7 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
   else { try { fs.unlinkSync(auto); } catch {} }
   for (const a of apps) {
     const src = pick(a.id) || path.join(ICONS, 'web.png');
-    put(`tapeo-${a.id}`, a.name, ` --tapeo-app=${a.id} --class=tapeo-${a.id}`, a.id === 'tapaint' ? 'Graphics' : 'Office', icon(`tapeo-${a.id}`, src));
+    put(`tapeo-${a.id}`, a.name, ` --tapeo-app=${a.id} --class=tapeo-${a.id}`, a.id === 'tapaint' ? 'Graphics' : 'Office', icon(`tapeo-${a.id}`, src), a.own);
   }
   // KDE liest Starter über einen eigenen Index; nach Änderungen neu aufbauen lassen (fehlt das Programm, egal).
   if (changed && !process.env.TAPEO_TEST_DATA) {

@@ -14,6 +14,7 @@ const { init: logInit, log } = require('./log');
 const desk = require('./desktop');
 const comfort = require('./comfort');
 const emojikey = require('./emojikey');
+const updater = require('./updater');
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
@@ -24,6 +25,9 @@ const APPS = catalog.load(path.join(BASE, 'apps.json'));
 const ME = APP_ID ? APPS.find(a => a.id === APP_ID) : null;
 
 if (APP_ID && !ME) { console.error(`Tapeo: unbekannte App "${APP_ID}"`); app.exit(2); }
+// tapaint als Programm installiert (Bereich „Programme und Updates“): alte Starter und das Menü im Infobereich
+// rufen weiter tapeo --tapeo-app=tapaint auf, das reicht an das Programm weiter.
+const LOCAL_TAPAINT = ME && ME.id === 'tapaint' ? updater.localTapaint(BASE) : null;
 
 // Profil und Kennung müssen vor "ready" stehen.
 const PROFILE = ME ? path.join(BASE, 'apps', ME.id) : path.join(BASE, EMOJI ? 'emoji' : 'launcher');
@@ -33,7 +37,7 @@ if (app.setDesktopName) app.setDesktopName(KENNUNG + '.desktop');
 
 const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
-let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false };
+let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
 // Frühere Fassung: ein Schalter für alle.
 if (!Array.isArray(cfg.desktop)) cfg.desktop = cfg.desktop ? APPS.map(a => a.id) : [];
@@ -87,6 +91,12 @@ const urlOf = a => (a.urlMsa && isMsa()) ? a.urlMsa : a.url;
 const epochFile = path.join(PROFILE, 'tapeo-epoch');
 
 function startApp(id, extra = []) {
+  const local = id === 'tapaint' && updater.localTapaint(BASE);
+  if (local) {
+    const c = spawn(local, [], { detached: true, stdio: 'ignore', env: updater.cleanEnv() });
+    c.on('error', e => log('Start von tapaint fehlgeschlagen:', e.message));
+    log('starte tapaint (Programm)', local); c.unref(); return;
+  }
   const [exe, ...pre] = integrate.command();
   const pass = process.argv.filter(a => a === '--no-sandbox' || a.startsWith('--ozone-platform'));
   const child = spawn(exe, [...pre, `--tapeo-app=${id}`, `--class=tapeo-${id}`, ...pass, ...extra], {
@@ -156,6 +166,7 @@ async function setupShared(onChange) {
 
 // ---------- App-Betrieb ----------
 async function runApp() {
+  if (LOCAL_TAPAINT) { startApp('tapaint'); return app.exit(0); }
   if (!app.requestSingleInstanceLock()) return app.quit();
   await app.whenReady();
   Menu.setApplicationMenu(null);
@@ -201,11 +212,22 @@ async function runLauncher() {
   if (!trayCan) log('Kein Infobereich auf dieser Oberfläche (' + desk.names() + '): tapeo endet mit dem Fenster');
   const pending = new Set();
   // Starter erst nach der Entscheidung beim ersten Start anlegen.
-  const integ = () => { if (!cfg.welcomed) return; try { integrate.apply(APPS, cfg, iconOf); } catch (e) { log('Starter anlegen:', e.message); } };
+  const upd = new updater.Updater({ base: BASE, version: app.getVersion(), onChange: () => { send(); updNotify(); } });
+  // Ist tapaint als Programm installiert, zeigen Starter und Schreibtisch-Symbol direkt darauf.
+  const appsForDesk = () => { const t = upd.tapaint(); return APPS.map(a => a.id === 'tapaint' && t ? { ...a, own: { exec: t.path, wm: 'tapaint', hide: true } } : a); };
+  const integ = () => { if (!cfg.welcomed) return; try { integrate.apply(appsForDesk(), cfg, iconOf); } catch (e) { log('Starter anlegen:', e.message); } };
+  // Einmal Bescheid geben, wenn ein Update fertig eingespielt ist.
+  const told = new Set();
+  const updNotify = () => {
+    const u = upd.state();
+    const tell = (key, title, body) => { if (told.has(key) || !Notification.isSupported() || process.env.TAPEO_UPDATE_BASE) return; told.add(key); new Notification({ title, body, icon: iconOf('tapeo') }).show(); };
+    if (u.tapeo.ready) tell('t' + u.tapeo.ready, 'Tapeo ' + u.tapeo.ready + ' ist installiert', 'Gilt ab dem nächsten Start von Tapeo.');
+    if (u.tapaint.fresh && u.tapaint.version) tell('p' + u.tapaint.version, 'tapaint ist installiert', 'Die tapaint-Kachel öffnet jetzt das Programm.');
+  };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
-    loading: cfg.original ? [...pending] : [], version: app.getVersion(),
+    loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
   });
   const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
 
@@ -328,8 +350,9 @@ async function runLauncher() {
     fetching = false; send();
   };
   ipcMain.handle('integrate', (_e, what, on) => {
-    if (!['menu', 'original', 'tray', 'autostart', 'clip', 'emoji'].includes(what)) return;
+    if (!['menu', 'original', 'tray', 'autostart', 'clip', 'emoji', 'autoUpdate'].includes(what)) return;
     cfg[what] = !!on; save();
+    if (what === 'autoUpdate') { if (on) upd.check(true); send(); return; }
     if (what === 'emoji') {
       (on ? emojikey.on() : emojikey.off()).then(ok => {
         if (on && ok === false) { cfg.emoji = false; save(); }
@@ -344,6 +367,17 @@ async function runLauncher() {
     if (what === 'original' && on) fetchIcons();
     integ(); send();
   });
+  // Programme und Updates.
+  ipcMain.handle('upd-check', () => upd.check(cfg.autoUpdate));
+  ipcMain.handle('upd-install', async (_e, id) => { if (!['tapeo', 'tapaint'].includes(id)) return; await upd.update(id); integ(); send(); });
+  ipcMain.handle('upd-remove', (_e, id) => { if (id !== 'tapaint') return; upd.remove(id); integ(); send(); });
+  // Neu starten mit der eben eingespielten Fassung (dieselbe Datei, neuer Inhalt).
+  ipcMain.handle('upd-restart', () => {
+    const me = upd.self(); if (!me) return;
+    app.relaunch({ execPath: me, args: process.argv.slice(1).filter(a => a !== '--hidden') });
+    quitting = true; app.quit();
+  });
+  if (process.env.TAPEO_TEST_INSTALL) setTimeout(() => upd.update(process.env.TAPEO_TEST_INSTALL).then(() => integ()), 300);
   // Erster Start: Entscheidung für die Symbole.
   ipcMain.handle('welcome', (_e, original) => { cfg.welcomed = true; cfg.original = !!original; save(); integ(); send(); fetchIcons(); });
   // Symbole verwerfen und neu holen.
@@ -384,6 +418,7 @@ async function runLauncher() {
   });
   send();
   fetchIcons();
+  upd.start(() => cfg.autoUpdate);
 }
 
 // ---------- Emoji-Fenster ----------

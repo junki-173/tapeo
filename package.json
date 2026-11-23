@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "icons": "node tools/make-icons.mjs",
-    "test": "node test/smoke.mjs",
+    "test": "node test/smoke.mjs && node test/update.mjs",
     "dist": "electron-builder --linux AppImage --publish never"
   },
   "devDependencies": {

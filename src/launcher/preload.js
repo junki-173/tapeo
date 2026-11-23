@@ -9,5 +9,9 @@ contextBridge.exposeInMainWorld('tapeo', {
   desk: (id, on) => ipcRenderer.invoke('desk', id, on),
   welcome: orig => ipcRenderer.invoke('welcome', orig),
   reicons: () => ipcRenderer.invoke('reicons'),
+  updCheck: () => ipcRenderer.invoke('upd-check'),
+  updInstall: id => ipcRenderer.invoke('upd-install', id),
+  updRemove: id => ipcRenderer.invoke('upd-remove', id),
+  updRestart: () => ipcRenderer.invoke('upd-restart'),
   onState: fn => ipcRenderer.on('state', (_e, s) => fn(s)),
 });

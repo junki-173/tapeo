@@ -37,6 +37,7 @@ function paint(s) {
   $('wlogo').src = s.logo;
   $('orig').checked = s.original;
   $('ver').textContent = 'Version ' + s.version;
+  paintUpd(s);
   $('logo').src = s.logo;
 }
 $('login').addEventListener('click', () => window.tapeo.login());
@@ -53,3 +54,44 @@ $('wTapsi').addEventListener('click', () => window.tapeo.welcome(false));
 $('wOrig').addEventListener('click', () => window.tapeo.welcome(true));
 $('clip').addEventListener('change', e => window.tapeo.integrate('clip', e.target.checked));
 $('emoji').addEventListener('change', e => window.tapeo.integrate('emoji', e.target.checked));
+
+// Programme und Updates
+const newer = (a, b) => { const p = v => String(v || '0').split(/[.+-]/).map(x => parseInt(x, 10) || 0); const x = p(a), y = p(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+const bar = (id, u) => { $(id).hidden = u.busy !== 'download'; $(id).firstElementChild.style.width = (u.pct || 0) + '%'; };
+function paintUpd(s) {
+  const t = s.upd.tapeo, p = s.upd.tapaint;
+  $('autoUpd').checked = s.autoUpdate;
+  $('uTapeoVer').textContent = t.version;
+  const tNew = t.latest && newer(t.latest, t.ready || t.version);
+  let tx;
+  if (!t.canSelf) tx = 'Diese Fassung läuft nicht als AppImage und aktualisiert sich nicht selbst.';
+  else if (t.busy === 'download') tx = `Lädt Version ${t.latest || ''} … ${t.pct || 0} %`;
+  else if (t.ready) tx = `Version ${t.ready} ist installiert und gilt ab dem nächsten Start.`;
+  else if (t.error) tx = t.error;
+  else if (tNew) tx = `Version ${t.latest} ist da.`;
+  else if (t.busy === 'check') tx = 'Sucht nach Updates …';
+  else tx = t.latest ? 'Aktuell.' : '';
+  $('uTapeo').textContent = tx;
+  $('uTapeoGo').hidden = !(t.canSelf && tNew && !t.busy);
+  $('uRestart').hidden = !t.ready;
+  bar('uTapeoBar', t);
+  $('uPaintVer').textContent = p.installed ? p.version : '';
+  const pNew = p.installed && p.latest && newer(p.latest, p.version);
+  let px;
+  if (p.busy === 'download') px = `${p.installed ? 'Aktualisiert' : 'Installiert'} … ${p.pct || 0} %`;
+  else if (p.error) px = p.error;
+  else if (!p.installed) px = 'Öffnet im Fenster aus dem Netz. Als Programm geht es auch offline, und Bilder öffnen per Doppelklick.';
+  else if (pNew) px = `Version ${p.latest} ist da.`;
+  else px = 'Als Programm installiert. Die Kachel öffnet es.';
+  $('uPaint').textContent = px;
+  $('uPaintGo').textContent = p.installed ? 'Jetzt aktualisieren' : 'Als Programm installieren';
+  $('uPaintGo').hidden = !!p.busy || (p.installed && !pNew);
+  $('uPaintDel').hidden = !p.installed || !!p.busy;
+  bar('uPaintBar', p);
+}
+$('autoUpd').addEventListener('change', e => window.tapeo.integrate('autoUpdate', e.target.checked));
+$('uCheck').addEventListener('click', () => window.tapeo.updCheck());
+$('uTapeoGo').addEventListener('click', () => window.tapeo.updInstall('tapeo'));
+$('uRestart').addEventListener('click', () => window.tapeo.updRestart());
+$('uPaintGo').addEventListener('click', () => window.tapeo.updInstall('tapaint'));
+$('uPaintDel').addEventListener('click', () => window.tapeo.updRemove('tapaint'));

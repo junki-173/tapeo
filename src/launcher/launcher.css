@@ -43,3 +43,11 @@ button.wopt:hover, button.wopt:focus-visible { border-color:var(--acc) !importan
 .wprev img { width:44px; height:44px; }
 .wprev.wq { grid-template-columns:repeat(5, 34px); }
 .wprev.wq i { font:700 17px/34px system-ui, sans-serif; width:34px; height:34px; border-radius:8px; background:var(--line); color:var(--mut); font-style:normal; }
+
+.prog { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:8px; }
+.prog .row button.small { margin-top:0; }
+.mut { color:var(--mut); font-size:13px; }
+.prog .hint { margin:2px 0 0 !important; }
+.bar { height:4px; background:var(--line); border-radius:2px; overflow:hidden; margin:-2px 0 10px; }
+.bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
+#uCheck { margin-top:6px; }
