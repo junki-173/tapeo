@@ -23,7 +23,7 @@ const APPS = [
     urlMsa: 'https://teams.live.com/v2/', sync: true },
   // tapaint (tapaint.app) gehört zu tapeo: das Bildbearbeitungsprogramm der Suite, ohne Microsoft-Anmeldung.
   // Original-Symbol = das tapaint-Logo (Tapsi-Kopf auf gelbem Kreis), öffentlich abrufbar.
-  { id: 'tapaint', pub: ['https://tapaint.app/logo/icon-512.png'], name: 'tapaint', glyph: 'brush', color: '#c9972b', url: 'https://tapaint.app/editor', sync: false,
+  { id: 'tapaint', pub: ['https://tapaint.app/logo/icon-512.png'], name: 'Tapaint', glyph: 'brush', color: '#c9972b', url: 'https://tapaint.app/editor', sync: false,
     inside: ['tapaint.app', 'graint.net', 'google.com', 'googleusercontent.com', 'stripe.com', 'ko-fi.com'] },
 ];
 

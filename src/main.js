@@ -223,7 +223,7 @@ async function runLauncher() {
     const u = upd.state();
     const tell = (key, title, body) => { if (told.has(key) || !Notification.isSupported() || process.env.TAPEO_UPDATE_BASE) return; told.add(key); new Notification({ title, body, icon: iconOf('tapeo') }).show(); };
     if (u.tapeo.ready) tell('t' + u.tapeo.ready, 'Tapeo ' + u.tapeo.ready + ' ist installiert', 'Gilt ab dem nächsten Start von Tapeo.');
-    if (u.tapaint.fresh && u.tapaint.version) tell('p' + u.tapaint.version, 'tapaint ist installiert', 'Die tapaint-Kachel öffnet jetzt das Programm.');
+    if (u.tapaint.fresh && u.tapaint.version) tell('p' + u.tapaint.version, 'Tapaint ist installiert', 'Die Tapaint-Kachel öffnet jetzt das Programm.');
   };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
@@ -482,10 +482,13 @@ async function runEmoji() {
   win.webContents.on('will-navigate', e => e.preventDefault());
   ipcMain.handle('emoji-data', () => ({ groups: data.groups, list: data.list, recent }));
   ipcMain.on('emoji-ready', () => { win.show(); win.focus(); });
-  ipcMain.handle('emoji-close', () => app.quit());
+  // Immer hart beenden: ein hängender Rest-Prozess hielt die Einzelinstanz, und Meta + . ging danach nie wieder.
+  const bye = () => { log('Emoji-Fenster zu'); setTimeout(() => app.exit(0), 50); };
+  ipcMain.handle('emoji-close', bye);
   ipcMain.handle('emoji-pick', async (_e, ch) => {
     if (busy || typeof ch !== 'string' || ch.length > 32) return;
     busy = true;
+    setTimeout(() => { log('Emoji: Zeitgrenze, beende'); app.exit(0); }, 12000);
     recent = [ch, ...recent.filter(x => x !== ch)].slice(0, 24);
     try { fs.writeFileSync(recentFile, JSON.stringify(recent)); } catch {}
     // Fenster weg, damit das vorige Fenster den Fokus zurückbekommt, dann dort einfügen.
@@ -498,10 +501,12 @@ async function runEmoji() {
       new Notification({ title: ch + ' kopiert', body: 'Mit Strg+V einfügen. Direkt einfügen braucht die Erlaubnis für Tastatureingaben.', icon: iconOf('tapeo') }).show();
       await new Promise(ok => setTimeout(ok, 400));
     }
-    app.quit();
+    bye();
   });
-  win.on('blur', () => { if (!busy) app.quit(); });
-  app.on('second-instance', () => { if (!busy) app.quit(); });
+  win.on('blur', () => { if (!busy) bye(); });
+  win.on('closed', () => { if (!busy) bye(); });
+  // Zweites Meta + . schließt (auch wenn gerade noch eingefügt wird: dann ist es ohnehin vorbei).
+  app.on('second-instance', () => bye());
   win.loadFile(path.join(__dirname, 'emoji', 'picker.html'));
 }
 

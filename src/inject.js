@@ -19,7 +19,10 @@ const tryRun = (cmd, args, ms = 3000) => new Promise(ok => execFile(cmd, args, {
 
 const DESK = { dest: 'org.freedesktop.portal.Desktop', path: '/org/freedesktop/portal/desktop' };
 const RD = 'org.freedesktop.portal.RemoteDesktop';
-const KEY = { ctrl: 0xffe3, shift: 0xffe1, v: 0x76 };
+// evdev-Tastencodes (NotifyKeyboardKeycode). KDE schickt Keysyms über libei an ein „Text-Gerät“, das KWin
+// nicht anbietet: Keysyms kamen dort nie an (Seb, 23.11.2026: nichts eingefügt). Strg und V über die
+// Tastencodes gehen auf jeder Tastaturbelegung (V liegt bei QWERTZ, QWERTY und AZERTY auf derselben Taste).
+const KEY = { ctrl: 29, shift: 42, v: 47 };
 
 async function portal(base, keys) {
   const tokFile = path.join(base, 'portal-token');
@@ -53,10 +56,16 @@ async function portal(base, keys) {
     const st = await ask('Start', 'osa{sv}', [session, ''], {});
     // Ein restore_token gilt nur einmal: den neuen merken.
     if (st.restore_token) { try { fs.writeFileSync(tokFile, st.restore_token, { mode: 0o600 }); } catch {} }
-    const key = (sym, down) => bus.call({ ...DESK, iface: RD, member: 'NotifyKeyboardKeysym', sig: 'oa{sv}iu' }, [session, {}, sym, down ? 1 : 0]);
-    for (const k of keys) { await key(k, true); await wait(15); }
-    for (const k of [...keys].reverse()) { await key(k, false); await wait(15); }
-    try { await bus.call({ dest: DESK.dest, path: session, iface: 'org.freedesktop.portal.Session', member: 'Close' }); } catch {}
+    const key = (code, down) => bus.call({ ...DESK, iface: RD, member: 'NotifyKeyboardKeycode', sig: 'oa{sv}iu' }, [session, {}, code, down ? 1 : 0]);
+    if (keys.length) {
+      // KDE baut die Verbindung zur Eingabe (libei) erst nach Start auf und puffert bis dahin;
+      // zu frühes Schließen der Sitzung verwarf die Tasten.
+      await wait(250);
+      for (const k of keys) { await key(k, true); await wait(25); }
+      for (const k of [...keys].reverse()) { await key(k, false); await wait(25); }
+      await wait(350);
+    }
+    try { await bus.call({ dest: DESK.dest, path: session, iface: 'org.freedesktop.portal.Session', member: 'Close' }, [], 3000); } catch {}
     return true;
   } finally { bus.close(); }
 }
@@ -81,7 +90,8 @@ async function insert(text, base, { terminal = false } = {}) {
   if (desk.wayland() && desk.has('wtype') && await tryRun('wtype', ['--', text])) return 'type';
   const give = await borrow(text);
   try {
-    await portal(base, terminal ? [KEY.ctrl, KEY.shift, KEY.v] : [KEY.ctrl, KEY.v]);
+    // Höchstens 8 s: hängt das Portal, bleibt das Emoji in der Zwischenablage (kein hängender Prozess mehr).
+    await Promise.race([portal(base, terminal ? [KEY.ctrl, KEY.shift, KEY.v] : [KEY.ctrl, KEY.v]), wait(8000).then(() => { throw new Error('Portal antwortet nicht'); })]);
     await give();
     return 'paste';
   } catch (e) {
