@@ -59,26 +59,12 @@ for (const a of apps) png(a.id, tile(a.color, a.glyph));
 png('web', tile('#8a94a6', 'web'));
 // Neutraler Platzhalter, solange ein Original-Symbol noch nicht geholt ist.
 png('blank', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect x="12" y="12" width="232" height="232" rx="52" fill="#d9d6cf"/></svg>`);
-// Launcher: Tapsi im Büro – sitzt am Schreibtisch vor dem Bildschirm, der Rüssel tippt auf der Tastatur.
-// Auf dem Bildschirm ein App-Fenster mit drei Kacheln (eigene Zeichnung, kein Microsoft-Logo). Hellblaue Wand,
-// damit tapeo sich vom gelben tapaint-Symbol abhebt.
-const OFFICE = `
-<rect x="164" y="30" width="48" height="36" rx="5" fill="#fff" opacity=".75" ${O}/><path d="M188 30v36M164 48h48" stroke="${K}" stroke-width="2" opacity=".5"/>
-<rect x="206" y="88" width="46" height="96" rx="14" fill="#5b6270" ${O}/>
-<rect x="12" y="52" width="84" height="82" rx="9" fill="#2f3440" ${O}/>
-<rect x="19" y="59" width="70" height="64" rx="4" fill="#fff"/>
-<path d="M19 63a4 4 0 0 1 4-4h62a4 4 0 0 1 4 4v8H19z" fill="#3b6fd8"/>
-<circle cx="25.5" cy="65" r="2.2" fill="#fff"/><circle cx="32.5" cy="65" r="2.2" fill="#fff" opacity=".7"/>
-<rect x="25" y="80" width="16" height="35" rx="4" fill="#2b7cd3"/><rect x="46" y="80" width="16" height="35" rx="4" fill="#21a366"/><rect x="67" y="80" width="16" height="35" rx="4" fill="#d35230"/>
-<g transform="translate(70 10) scale(1.1)">${TAPSI}</g>
-<rect x="-10" y="176" width="276" height="12" fill="#c98b4e" ${O}/><rect x="-10" y="187" width="276" height="90" fill="#a8703d"/>
-<path d="M-10 196h276" stroke="#8f5d31" stroke-width="2"/>
-<rect x="46" y="132" width="13" height="32" fill="#5b6270" ${O}/><path d="M28 176c0-7 9-10 24-10s24 3 24 10z" fill="#5b6270" ${O}/>
-<rect x="66" y="168" width="60" height="9" rx="3" fill="#e9e4da" ${O}/><path d="M73 172.5h46" stroke="${K}" stroke-width="1.6" stroke-dasharray="3 3"/>
-<path d="M196 152h22v20a6 6 0 0 1-6 6h-10a6 6 0 0 1-6-6z" fill="#f5bf2a" ${O}/><path d="M218 157c8 0 8 12 0 12" fill="none" ${O}/>
-<path d="M203 146c-3-5 3-7 0-12M211 146c-3-5 3-7 0-12" fill="none" stroke="${K}" stroke-width="2" stroke-linecap="round" opacity=".45"/>`;
+// Launcher (Seb, 23.11.2026: das Büro-Bild war „cluttered“, im Infobereich nicht zu erkennen → minimal):
+// blaue Kachel, weißer Bildschirm mit drei Kacheln. Liest sich auch mit 22 px, hebt sich vom gelben tapaint ab.
 export const TAPEO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-<defs><clipPath id="c"><rect x="12" y="12" width="232" height="232" rx="52"/></clipPath></defs>
-<rect x="12" y="12" width="232" height="232" rx="52" fill="#dbe7f8"/><g clip-path="url(#c)">${OFFICE}</g></svg>`;
+<rect x="12" y="12" width="232" height="232" rx="52" fill="#3b6fd8"/>
+<rect x="40" y="48" width="176" height="124" rx="16" fill="#fff"/>
+<rect x="60" y="72" width="38" height="76" rx="8" fill="#2b7cd3"/><rect x="109" y="72" width="38" height="76" rx="8" fill="#21a366"/><rect x="158" y="72" width="38" height="76" rx="8" fill="#d35230"/>
+<rect x="108" y="172" width="40" height="18" fill="#fff"/><rect x="84" y="188" width="88" height="12" rx="6" fill="#fff"/></svg>`;
 png('tapeo', TAPEO_SVG);
 console.log('Symbole in', out);
