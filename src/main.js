@@ -17,6 +17,7 @@ const account = require('./account');
 const emojikey = require('./emojikey');
 const updater = require('./updater');
 const deskdir = require('./deskdir');
+const systheme = require('./systheme');
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
@@ -268,6 +269,7 @@ async function runLauncher() {
     win.webContents.on('will-navigate', e => e.preventDefault());
     // Mit Symbol im Infobereich schließt das Kreuz nur das Fenster, Tapeo läuft weiter.
     win.on('close', e => { if (tray && !quitting) { e.preventDefault(); win.hide(); } });
+    systheme.apply(win);
     win.loadFile(path.join(__dirname, 'launcher', 'index.html'));
   };
 
@@ -529,6 +531,7 @@ async function runEmoji() {
   win.on('closed', () => { if (!busy) bye(); });
   // Zweites Meta + . schließt (auch wenn gerade noch eingefügt wird: dann ist es ohnehin vorbei).
   app.on('second-instance', () => bye());
+  systheme.apply(win);
   win.loadFile(path.join(__dirname, 'emoji', 'picker.html'));
 }
 

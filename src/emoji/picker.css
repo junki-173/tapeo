@@ -1,5 +1,5 @@
-:root { --bg:#f6f3ec; --fg:#24242a; --mut:#6b6b76; --card:#fff; --line:#e3ded2; --sel:#e7e1d3; }
-@media (prefers-color-scheme: dark) { :root { --bg:#1d1d22; --fg:#f0ede6; --mut:#a3a3ad; --card:#27272e; --line:#3a3a44; --sel:#383842; } }
+:root { --bg:#f3f3f4; --fg:#232327; --mut:#6b6b74; --card:#fff; --line:#dedee2; --sel:#e4e4e8; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1e1e21; --fg:#eeeef0; --mut:#a3a3ab; --card:#2a2a2e; --line:#3a3a40; --sel:#3a3a40; } }
 html, body { height:100%; }
 body { margin:0; display:flex; flex-direction:column; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); overflow:hidden; border:1px solid var(--line); box-sizing:border-box; border-radius:10px; }
 .emo, #grid button, #tabs button { font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Twemoji Mozilla",sans-serif; }
