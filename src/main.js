@@ -13,6 +13,7 @@ const integrate = require('./integrate');
 const { init: logInit, log } = require('./log');
 const desk = require('./desktop');
 const comfort = require('./comfort');
+const account = require('./account');
 const emojikey = require('./emojikey');
 const updater = require('./updater');
 
@@ -228,8 +229,24 @@ async function runLauncher() {
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
+    account: shared.signedIn() ? accountView() : null,
   });
   const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
+  // Konto: Name, Adresse, Bild (account.js) und seit wann angemeldet (cfg.loginAt, gesetzt bei der Anmeldung
+  // bzw. als tapeo die Anmeldung zum ersten Mal gesehen hat).
+  const accountView = () => {
+    const a = account.read(BASE) || {}, f = account.files(BASE).png;
+    let pic = null; try { if (a.pic) pic = 'file://' + f + '?' + Math.round(fs.statSync(f).mtimeMs); } catch {}
+    return { name: a.name || '', mail: a.mail || '', pic, since: cfg.loginAt || null };
+  };
+  let accBusy = false;
+  const refreshAccount = async force => {
+    if (accBusy || !shared.signedIn()) return;
+    const a = account.read(BASE);
+    if (!force && a && Date.now() - (a.checked || 0) < 864e5) return;
+    accBusy = true;
+    try { await account.fetchAccount(BASE, { msa: isMsa(), ua: cleanUA }); } finally { accBusy = false; send(); }
+  };
 
   // Erst das Fenster, dann der Abgleich: der Start hängt nie an der Anmeldedatei.
   shared = new Shared(BASE, catalog.syncDomains(), catalog.inDomains);
@@ -258,7 +275,7 @@ async function runLauncher() {
       let host = ''; try { host = new URL(w.webContents.getURL()).hostname; } catch {}
       if (!host || LOGIN_HOSTS.test(host)) return;
       const cs = await session.defaultSession.cookies.get({});
-      if (cs.some(c => AUTH.test(c.name)) && !w.isDestroyed()) { log('Anmeldung fertig, Fenster schließt'); w.close(); }
+      if (cs.some(c => AUTH.test(c.name)) && !w.isDestroyed()) { log('Anmeldung fertig, Fenster schließt'); cfg.loginAt = Date.now(); save(); w.close(); setTimeout(() => refreshAccount(true), 1500); }
     };
     w.webContents.on('did-navigate', check);
     w.webContents.on('did-finish-load', check);
@@ -268,6 +285,7 @@ async function runLauncher() {
   ipcMain.handle('logout', async () => {
     try { await session.defaultSession.clearStorageData(); } catch (e) { log(e.message); }
     try { fs.unlinkSync(msaMark()); } catch {}
+    account.clear(BASE); cfg.loginAt = null; save();
     const epoch = await shared.logout();
     fs.writeFileSync(epochFile, String(epoch));
     send();
@@ -349,23 +367,37 @@ async function runLauncher() {
     pending.clear();
     fetching = false; send();
   };
-  ipcMain.handle('integrate', (_e, what, on) => {
+  ipcMain.handle('integrate', async (_e, what, on) => {
+    // Antwortet mit einer kurzen Rückmeldung für den Launcher ("Läuft", "Aus", oder warum es nicht ging).
     if (!['menu', 'original', 'tray', 'autostart', 'clip', 'emoji', 'autoUpdate'].includes(what)) return;
     cfg[what] = !!on; save();
-    if (what === 'autoUpdate') { if (on) upd.check(true); send(); return; }
+    if (what === 'autoUpdate') { if (on) upd.check(true); send(); return { ok: true, msg: on ? 'Updates kommen ab jetzt von selbst.' : 'Updates nur noch, wenn du sie startest.' }; }
     if (what === 'emoji') {
-      (on ? emojikey.on() : emojikey.off()).then(ok => {
-        if (on && ok === false) { cfg.emoji = false; save(); }
-        send();
-        // Die Erlaubnis für Tastatureingaben gleich jetzt einholen, nicht erst beim ersten Emoji.
-        if (on && ok !== false && emojikey.info().grant) require('./inject').portal(BASE, []).then(() => log('Portal-Freigabe für Emoji erteilt')).catch(e => log('Portal-Freigabe:', e.message));
-      });
-      return;
+      const ok = await (on ? emojikey.on() : emojikey.off());
+      if (on && ok === false) { cfg.emoji = false; save(); send(); return { ok: false, msg: 'Das Kürzel ließ sich nicht einrichten. Details stehen im Protokoll.' }; }
+      send();
+      if (!on) return { ok: true, msg: 'Aus. Meta + . öffnet wieder die Auswahl deiner Oberfläche.' };
+      // Die Erlaubnis für Tastatureingaben gleich jetzt einholen, nicht erst beim ersten Emoji.
+      if (emojikey.info().grant) {
+        try { await require('./inject').portal(BASE, []); log('Portal-Freigabe für Emoji erteilt'); }
+        catch (e) { log('Portal-Freigabe:', e.message); return { ok: true, warn: true, msg: 'Läuft, aber ohne Erlaubnis für Tastatureingaben landet das Emoji nur in der Zwischenablage.' }; }
+      }
+      return { ok: true, msg: 'Läuft. Drück Meta + . in einem Textfeld.' };
     }
-    if (what === 'clip') { (on ? comfort.startClip() : comfort.clipOff()).then(ok => { if (on && ok === false) { cfg.clip = false; save(); } send(); }); return; }
+    if (what === 'clip') {
+      const ok = await (on ? comfort.startClip() : comfort.clipOff());
+      if (on && ok === false) { cfg.clip = false; save(); send(); return { ok: false, msg: comfort.clipInfo().how }; }
+      send(); return { ok: true, msg: on ? 'Läuft. Kopiertes gilt jetzt überall.' : 'Aus. Markieren und Mittelklick wie vorher.' };
+    }
     if (what === 'tray') setTray();
     if (what === 'original' && on) fetchIcons();
     integ(); send();
+    return { ok: true, msg: {
+      menu: on ? 'Die Apps stehen im Startmenü.' : 'Die Apps sind aus dem Startmenü raus.',
+      tray: on ? 'tapeo bleibt nach dem Schließen neben der Uhr.' : 'tapeo endet mit dem Fenster.',
+      autostart: on ? 'tapeo startet beim Anmelden im Hintergrund.' : 'Kein Start mehr beim Anmelden.',
+      original: on ? 'Original-Symbole werden geholt …' : 'Tapsi-Symbole sind zurück.',
+    }[what] };
   });
   // Programme und Updates.
   ipcMain.handle('upd-check', () => upd.check(cfg.autoUpdate));
@@ -386,9 +418,10 @@ async function runLauncher() {
     integ(); send(); fetchIcons();
   });
   ipcMain.handle('desk', (_e, id, on) => {
-    if (!APPS.some(a => a.id === id)) return;
+    const a = APPS.find(x => x.id === id); if (!a) return;
     cfg.desktop = cfg.desktop.filter(x => x !== id); if (on) cfg.desktop.push(id);
     save(); integ(); send();
+    return { ok: true, msg: on ? `${a.name} liegt jetzt auf dem Schreibtisch.` : `${a.name} ist vom Schreibtisch weg.` };
   });
 
   if (!process.argv.includes('--hidden') || !cfg.tray || !trayCan) create();
@@ -407,7 +440,8 @@ async function runLauncher() {
   const ses = session.defaultSession;
   await shared.pull(ses, epochFile);
   shared.track(ses);
-  shared.watch(ses, epochFile, send);
+  shared.watch(ses, epochFile, () => { send(); if (shared.signedIn()) refreshAccount(); });
+  if (shared.signedIn()) { if (!cfg.loginAt) { cfg.loginAt = Date.now(); save(); } setTimeout(() => refreshAccount(), 4000); }
   let saved = false;
   app.on('before-quit', e => {
     quitting = true;

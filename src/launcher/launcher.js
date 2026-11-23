@@ -1,5 +1,59 @@
 const $ = id => document.getElementById(id);
+let S = null;
+// Kurze Rückmeldung unten: ✓ läuft, ! mit Einschränkung, ✗ ging nicht.
+let toastT = null;
+function toast(msg, kind = 'ok') {
+  if (!msg) return;
+  const t = $('toast'); t.className = 'toast ' + kind; t.textContent = '';
+  const i = document.createElement('span'); i.className = 'ti'; i.textContent = { ok: '✓', warn: '!', err: '✗', busy: '…' }[kind] || '✓';
+  const m = document.createElement('span'); m.textContent = msg;
+  t.append(i, m); t.hidden = false;
+  clearTimeout(toastT); if (kind !== 'busy') toastT = setTimeout(() => { t.hidden = true; }, 4200);
+}
+const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn ? 'warn' : 'ok')); };
+// Schalter: sofort sichtbar "läuft gerade", danach Rückmeldung aus dem Hauptprozess.
+async function flip(input, what) {
+  const on = input.checked;
+  input.classList.add('busy'); input.disabled = true;
+  if (what === 'emoji' || what === 'clip') toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
+  try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
+  input.classList.remove('busy'); input.disabled = false;
+}
+
+// Kachel-Menü: Öffnen, Auf dem Schreibtisch
+function closePop() { $('pop').hidden = true; }
+function tileMenu(a, el, x, y) {
+  const p = $('pop'); p.textContent = '';
+  const t = document.createElement('div'); t.className = 'ttl'; t.textContent = a.name; p.append(t);
+  const item = (ico, label, fn, chk) => {
+    const b = document.createElement('button'); b.setAttribute('role', 'menuitem');
+    const i = document.createElement('span'); i.className = 'ico'; i.textContent = ico;
+    const l = document.createElement('span'); l.textContent = label;
+    b.append(i, l);
+    if (chk !== undefined) { const c = document.createElement('span'); c.className = 'chk'; c.textContent = chk ? '✓' : ''; b.append(c); }
+    b.addEventListener('click', () => { closePop(); fn(); });
+    p.append(b); return b;
+  };
+  item('▶', 'Öffnen', () => openApp(a));
+  item('🖥', 'Auf dem Schreibtisch', async () => {
+    const r = await window.tapeo.desk(a.id, !S.desktop.includes(a.id)); res(r);
+    if (S.gnome && r && r.ok && S.desktop.includes(a.id) === false) toast(r.msg + ' GNOME zeigt Schreibtisch-Symbole nur, wenn es dafür eingerichtet ist.', 'ok');
+  }, S.desktop.includes(a.id));
+  p.hidden = false;
+  const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  const px = x != null ? x : r.left, py = y != null ? y : r.bottom + 6;
+  p.style.left = Math.max(8, Math.min(px, innerWidth - w - 8)) + 'px';
+  p.style.top = Math.max(8, py + h > innerHeight - 8 ? (y != null ? y - h : r.top - h - 6) : py) + 'px';
+  p.querySelector('button').focus();
+}
+function openApp(a) { window.tapeo.open(a.id); toast(a.name + ' startet …'); }
+document.addEventListener('click', e => { if (!$('pop').hidden && !$('pop').contains(e.target) && !e.target.closest('.tile')) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); if (!$('settings').hidden) showSettings(false); } });
+window.addEventListener('blur', closePop);
+
+const fmtSince = t => { const d = new Date(t); return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }); };
 function paint(s) {
+  S = s;
   const tiles = $('tiles');
   tiles.textContent = '';
   for (const a of s.apps) {
@@ -9,25 +63,29 @@ function paint(s) {
     const n = document.createElement('span'); n.textContent = a.name;
     b.append(i, n);
     if (s.loading.includes(a.id)) { b.classList.add('loading'); const sp = document.createElement('span'); sp.className = 'spin'; b.append(sp); }
-    b.addEventListener('click', () => window.tapeo.open(a.id));
+    let clickT = null;
+    b.addEventListener('click', e => { clearTimeout(clickT); if (e.detail > 1) return; clickT = setTimeout(() => tileMenu(a, b), 220); });
+    b.addEventListener('dblclick', () => { clearTimeout(clickT); closePop(); openApp(a); });
+    b.addEventListener('contextmenu', e => { e.preventDefault(); tileMenu(a, b, e.clientX, e.clientY); });
+    b.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openApp(a); } });
     tiles.append(b);
   }
-  $('acc').textContent = s.signedIn ? 'Angemeldet. Alle Apps nutzen diese Anmeldung.' : (s.needLogin ? 'Nicht angemeldet. Nach der Anmeldung holt Tapeo die Original-Symbole.' : 'Nicht angemeldet.');
+  // Konto
+  const ac = s.account;
+  $('accPic').hidden = !(ac && ac.pic); if (ac && ac.pic) $('accPic').src = ac.pic;
+  const nm = ac && ac.name;
+  $('accInit').textContent = ac && !ac.pic ? (nm ? nm.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() : '✓') : (ac ? '' : '?');
+  $('accName').textContent = s.signedIn ? (nm || 'Angemeldet') : 'Nicht angemeldet';
+  $('accMail').textContent = s.signedIn ? (ac && ac.mail ? ac.mail : 'Alle Apps nutzen diese Anmeldung.') : (s.needLogin ? 'Nach der Anmeldung holt Tapeo die Original-Symbole.' : 'Einmal anmelden, dann gilt es für alle Apps.');
+  $('accSince').textContent = s.signedIn && ac && ac.since ? 'Angemeldet seit ' + fmtSince(ac.since) : '';
   $('login').hidden = s.signedIn;
   $('account').hidden = !s.signedIn;
   $('logout').hidden = !s.signedIn;
+  // Einstellungen
   $('menu').checked = s.menu;
-  const desk = $('desk'); desk.textContent = '';
-  for (const a of s.apps) {
-    const l = document.createElement('label'); l.className = 'chip';
-    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = s.desktop.includes(a.id);
-    c.addEventListener('change', () => window.tapeo.desk(a.id, c.checked));
-    l.append(c, document.createTextNode(' ' + a.name)); desk.append(l);
-  }
   $('tray').checked = s.tray;
   $('tray').disabled = !s.trayCan; $('trayNo').hidden = s.trayCan; $('wTray').hidden = !s.trayCan;
-  $('auto').parentElement.hidden = !s.trayCan;
-  $('deskGnome').hidden = !s.gnome;
+  $('auto').closest('.opt').hidden = !s.trayCan;
   $('clip').checked = s.clip; $('clip').disabled = !s.clipInfo.can; $('clipHow').textContent = s.clipInfo.how;
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
   $('auto').checked = s.autostart;
@@ -40,20 +98,18 @@ function paint(s) {
   paintUpd(s);
   $('logo').src = s.logo;
 }
+function showSettings(on) { $('settings').hidden = !on; $('home').hidden = on; closePop(); scrollTo(0, 0); }
+$('gear').addEventListener('click', () => showSettings($('settings').hidden));
+$('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
-$('logout').addEventListener('click', () => window.tapeo.logout());
+$('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast('Abgemeldet. Alle Apps sind jetzt abgemeldet.'); });
 $('account').addEventListener('click', () => window.tapeo.account());
-$('menu').addEventListener('change', e => window.tapeo.integrate('menu', e.target.checked));
-$('tray').addEventListener('change', e => window.tapeo.integrate('tray', e.target.checked));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['autoUpd', 'autoUpdate']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
-$('orig').addEventListener('change', e => window.tapeo.integrate('original', e.target.checked));
-$('auto').addEventListener('change', e => window.tapeo.integrate('autostart', e.target.checked));
-$('reicons').addEventListener('click', () => window.tapeo.reicons());
+$('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast('Symbole werden neu geholt …'); });
 $('wTapsi').addEventListener('click', () => window.tapeo.welcome(false));
 $('wOrig').addEventListener('click', () => window.tapeo.welcome(true));
-$('clip').addEventListener('change', e => window.tapeo.integrate('clip', e.target.checked));
-$('emoji').addEventListener('change', e => window.tapeo.integrate('emoji', e.target.checked));
 
 // Programme und Updates
 const newer = (a, b) => { const p = v => String(v || '0').split(/[.+-]/).map(x => parseInt(x, 10) || 0); const x = p(a), y = p(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
@@ -88,9 +144,16 @@ function paintUpd(s) {
   $('uPaintGo').hidden = !!p.busy || (p.installed && !pNew);
   $('uPaintDel').hidden = !p.installed || !!p.busy;
   bar('uPaintBar', p);
+  // Kurzstand oben neben dem Zahnrad: aktuell, Update da, oder Neustart nötig.
+  const c = $('updChip'); c.className = 'chipbtn'; c.hidden = !t.canSelf && !t.latest;
+  if (t.ready) { c.textContent = '↻ Neu starten für ' + t.ready; c.dataset.act = 'restart'; }
+  else if (t.busy === 'download') { c.textContent = '⬇ Update ' + (t.pct || 0) + ' %'; c.dataset.act = 'set'; }
+  else if (tNew) { c.textContent = '⬆ Update ' + t.latest; c.dataset.act = 'set'; }
+  else if (t.latest) { c.textContent = '✓ Aktuell'; c.classList.add('ok'); c.dataset.act = 'set'; c.title = 'Version ' + t.version; }
+  else c.hidden = true;
 }
-$('autoUpd').addEventListener('change', e => window.tapeo.integrate('autoUpdate', e.target.checked));
-$('uCheck').addEventListener('click', () => window.tapeo.updCheck());
+$('updChip').addEventListener('click', e => { if (e.currentTarget.dataset.act === 'restart') window.tapeo.updRestart(); else showSettings(true); });
+$('uCheck').addEventListener('click', () => { window.tapeo.updCheck(); toast('Sucht nach Updates …'); });
 $('uTapeoGo').addEventListener('click', () => window.tapeo.updInstall('tapeo'));
 $('uRestart').addEventListener('click', () => window.tapeo.updRestart());
 $('uPaintGo').addEventListener('click', () => window.tapeo.updInstall('tapaint'));

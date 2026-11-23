@@ -9,34 +9,37 @@
 <body>
 <header>
   <img id="logo" alt="">
-  <div><h1>Tapeo</h1><p class="sub">Unofficial desktop client for Microsoft 365 web apps</p></div>
+  <div class="htxt"><h1>Tapeo</h1><p class="sub">Unofficial desktop client for Microsoft 365 web apps</p></div>
+  <button id="updChip" class="chipbtn" hidden></button>
+  <button id="gear" class="iconbtn" title="Einstellungen" aria-label="Einstellungen">⚙</button>
 </header>
-<main>
+<main id="home">
   <section id="tiles" aria-label="Apps"></section>
-  <section class="card">
-    <h2>Konto</h2>
-    <p id="acc"></p>
-    <div class="row">
+  <section class="card acc" id="accCard">
+    <div class="avatar" id="accAv"><img id="accPic" alt="" hidden><span id="accInit"></span></div>
+    <div class="accTxt"><b id="accName"></b><span id="accMail" class="mut"></span><span id="accSince" class="mut"></span></div>
+    <div class="row accBtns">
       <button id="login">Anmelden</button>
-      <button id="account" class="quiet">Konto verwalten</button>
-      <button id="logout" class="quiet">Abmelden</button>
+      <button id="account" class="quiet small">Konto verwalten</button>
+      <button id="logout" class="quiet small">Abmelden</button>
     </div>
   </section>
+  <p class="tip">Tipp: Kachel anklicken für Öffnen und „Auf dem Schreibtisch“, Doppelklick öffnet sofort.</p>
+</main>
+<main id="settings" hidden>
+  <div class="sethead"><button id="back" class="quiet small">← Zurück</button><h2>Einstellungen</h2></div>
   <section class="card">
-    <h2>Verknüpfungen</h2>
-    <p class="lab">Auf dem Schreibtisch:</p>
-    <div id="desk" class="chips"></div>
-    <p class="hint" id="deskGnome" hidden>GNOME zeigt Schreibtisch-Symbole nur, wenn es dafür eingerichtet ist (Ubuntu: ja).</p>
-    <label class="check"><input type="checkbox" id="menu"> Apps im Startmenü zeigen</label>
-    <label class="check"><input type="checkbox" id="tray"> Im Infobereich weiterlaufen, wenn das Fenster geschlossen wird</label>
-    <p class="hint" id="trayNo" hidden>Deine Oberfläche zeigt keine Symbole im Infobereich. tapeo endet deshalb mit diesem Fenster. Unter GNOME hilft die Erweiterung „AppIndicator“.</p>
-    <label class="check"><input type="checkbox" id="auto"> Beim Anmelden am Rechner im Hintergrund starten</label>
+    <h2>Start und Hintergrund</h2>
+    <label class="opt"><span class="ico">🗂️</span><span class="otx">Apps im Startmenü zeigen</span><input type="checkbox" id="menu" class="sw"></label>
+    <label class="opt"><span class="ico">🕘</span><span class="otx">Nach dem Schließen neben der Uhr weiterlaufen</span><input type="checkbox" id="tray" class="sw"></label>
+    <p class="hint" id="trayNo" hidden>Deine Oberfläche zeigt keine Symbole im Infobereich. tapeo endet deshalb mit dem Fenster. Unter GNOME hilft die Erweiterung „AppIndicator“.</p>
+    <label class="opt"><span class="ico">🚀</span><span class="otx">Beim Anmelden am Rechner im Hintergrund starten</span><input type="checkbox" id="auto" class="sw"></label>
   </section>
   <section class="card">
     <h2>Wie gewohnt</h2>
-    <label class="check"><input type="checkbox" id="clip"> Eine Zwischenablage wie unter Windows</label>
+    <label class="opt"><span class="ico">📋</span><span class="otx">Eine Zwischenablage wie unter Windows</span><input type="checkbox" id="clip" class="sw"></label>
     <p class="hint" id="clipHow"></p>
-    <label class="check"><input type="checkbox" id="emoji"> Emoji mit Meta + . direkt einfügen wie unter Windows</label>
+    <label class="opt"><span class="ico">😀</span><span class="otx">Emoji mit Meta + . direkt einfügen</span><input type="checkbox" id="emoji" class="sw"></label>
     <p class="hint" id="emojiHow"></p>
   </section>
   <section class="card">
@@ -51,17 +54,19 @@
       <div class="row"><button id="uPaintGo" class="small"></button><button id="uPaintDel" class="quiet small" hidden>Entfernen</button></div>
     </div>
     <div class="bar" id="uPaintBar" hidden><i></i></div>
-    <label class="check"><input type="checkbox" id="autoUpd"> Updates automatisch installieren</label>
+    <label class="opt"><span class="ico">🔄</span><span class="otx">Updates automatisch installieren</span><input type="checkbox" id="autoUpd" class="sw"></label>
     <button id="uCheck" class="quiet small">Jetzt nach Updates suchen</button>
   </section>
   <section class="card">
     <h2>Symbole</h2>
-    <label class="check"><input type="checkbox" id="orig"> Original-Symbole der Webseiten verwenden</label>
-    <button id="reicons" class="quiet small">Symbole neu holen</button>
+    <label class="opt"><span class="ico">🎨</span><span class="otx">Original-Symbole der Webseiten verwenden</span><input type="checkbox" id="orig" class="sw"></label>
     <p class="hint">Tapeo liefert sie nicht mit: dein Rechner holt sie im Hintergrund von den Webseiten selbst.</p>
+    <button id="reicons" class="quiet small">Symbole neu holen</button>
   </section>
+  <footer><span id="ver"></span> · Nicht mit Microsoft assoziiert.</footer>
 </main>
-<footer><span id="ver"></span> · Nicht mit Microsoft assoziiert.</footer>
+<div id="pop" class="pop" hidden role="menu"></div>
+<div id="toast" class="toast" hidden role="status"></div>
 <div id="welcome" hidden>
   <div class="wbox">
     <img id="wlogo" alt="">
