@@ -6,7 +6,14 @@
 //   wl     – dasselbe über wl-clipboard (KDE, Sway, Hyprland … mit Wayland)
 //   gnome  – GNOME mit Wayland lässt das nicht zu; dort wird der Mittelklick abgeschaltet,
 //            dann gibt es ebenfalls nur noch eine Zwischenablage
+// KDE Plasma: hat dort jemand „Auswahl und Zwischenablage gleich halten“ an, kopiert Klipper jedes
+// Markieren in die Zwischenablage. Das schaltet tapeo mit dem Schalter ab (und beim Ausschalten
+// wieder an). Terminals wie Konsole kopieren beim Markieren über ihre eigene Einstellung
+// („Beim Markieren kopieren“), das bleibt davon unberührt: so wirkt es nur dort, wo man es erwartet.
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { clipboard } = require('electron');
 const desk = require('./desktop');
 const { log } = require('./log');
@@ -24,6 +31,55 @@ const HOW = {
   'need-wl': 'Dafür fehlt auf diesem Rechner das Paket „wl-clipboard“. Nach der Installation geht der Schalter.',
   none: 'Auf dieser Oberfläche kann tapeo das leider nicht einstellen.',
 };
+
+// Klipper (KDE): Einstellung SyncClipboards in klipperrc, Gruppe General; danach per D-Bus neu laden.
+const klipperrc = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'klipperrc');
+const klipperMark = () => path.join(process.env.TAPEO_TEST_HOME || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'tapeo'), 'klipper-sync');
+function iniGet(txt, group, key) {
+  let g = null;
+  for (const l of txt.split('\n')) {
+    const m = l.match(/^\s*\[(.*)\]\s*$/);
+    if (m) { g = m[1]; continue; }
+    const k = l.match(/^\s*([^=]+?)\s*=\s*(.*?)\s*$/);
+    if (g === group && k && k[1] === key) return k[2];
+  }
+  return null;
+}
+function iniSet(txt, group, key, val) {
+  const lines = txt ? txt.replace(/\n$/, '').split('\n') : [];
+  let g = null, gi = -1, last = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*\[(.*)\]\s*$/);
+    if (m) { g = m[1]; if (g === group) { gi = i; last = i; } continue; }
+    if (g !== group) continue;
+    last = i;
+    const k = lines[i].match(/^\s*([^=]+?)\s*=/);
+    if (k && k[1] === key) { lines[i] = key + '=' + val; return lines.join('\n') + '\n'; }
+  }
+  if (gi < 0) { if (lines.length) lines.push(''); lines.push('[' + group + ']', key + '=' + val); }
+  else lines.splice(last + 1, 0, key + '=' + val);
+  return lines.join('\n') + '\n';
+}
+async function klipperSet(val) {
+  if (desk.has('kwriteconfig6')) await desk.run('kwriteconfig6', ['--file', 'klipperrc', '--group', 'General', '--key', 'SyncClipboards', '--type', 'bool', String(val)]);
+  else { let t = ''; try { t = fs.readFileSync(klipperrc(), 'utf8'); } catch {} fs.writeFileSync(klipperrc(), iniSet(t, 'General', 'SyncClipboards', String(val))); }
+  if (desk.has('dbus-send')) await desk.run('dbus-send', ['--session', '--type=method_call', '--dest=org.kde.klipper', '/klipper', 'org.kde.klipper.klipper.reloadConfig']);
+}
+// An: war der Abgleich an, ausschalten und merken. Aus: nur zurückstellen, was tapeo selbst geändert hat.
+async function klipperOff() {
+  if (!desk.kde()) return;
+  let t = ''; try { t = fs.readFileSync(klipperrc(), 'utf8'); } catch { return; }
+  if (iniGet(t, 'General', 'SyncClipboards') !== 'true') return;
+  await klipperSet(false);
+  try { fs.mkdirSync(path.dirname(klipperMark()), { recursive: true }); fs.writeFileSync(klipperMark(), '1'); } catch {}
+  log('Eine Zwischenablage: Klipper-Abgleich von Markieren und Zwischenablage ausgeschaltet');
+}
+async function klipperBack() {
+  if (!fs.existsSync(klipperMark())) return;
+  try { fs.unlinkSync(klipperMark()); } catch {}
+  await klipperSet(true);
+  log('Eine Zwischenablage: Klipper-Abgleich wiederhergestellt');
+}
 
 let timer = null, child = null, last = null, on = false, cant = false;
 function stopClip() {
@@ -64,6 +120,7 @@ async function startClip() {
   } else if (mode === 'gnome') {
     await desk.run('gsettings', ['set', 'org.gnome.desktop.interface', 'gtk-enable-primary-paste', 'false']);
   } else { on = false; return false; }
+  await klipperOff().catch(e => log('Klipper:', e.message));
   log('Eine Zwischenablage: an (' + mode + ')');
   return true;
 }
@@ -72,8 +129,13 @@ async function clipOff() {
   const was = on;
   stopClip();
   if (clipMode() === 'gnome') await desk.run('gsettings', ['reset', 'org.gnome.desktop.interface', 'gtk-enable-primary-paste']);
+  await klipperBack().catch(e => log('Klipper:', e.message));
   if (was) log('Eine Zwischenablage: aus');
 }
-const clipInfo = () => { const m = cant ? 'none' : clipMode(); return { mode: m, can: ['x11', 'wl', 'gnome'].includes(m), how: HOW[m] || HOW.none }; };
+const KDE_TERM = ' In Terminals wie Konsole kopiert Markieren weiter, wenn dort „Beim Markieren kopieren“ an ist (Profil → Maus).';
+const clipInfo = () => {
+  const m = cant ? 'none' : clipMode(), can = ['x11', 'wl', 'gnome'].includes(m);
+  return { mode: m, can, how: (HOW[m] || HOW.none) + (can && desk.kde() ? KDE_TERM : '') };
+};
 
-module.exports = { startClip, stopClip, clipOff, clipInfo, clipMode };
+module.exports = { startClip, stopClip, clipOff, clipInfo, clipMode, iniGet, iniSet };
