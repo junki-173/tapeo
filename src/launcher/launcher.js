@@ -15,12 +15,12 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (what === 'emoji' || what === 'clip') toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
+  if (what === 'emoji' || what === 'clip' || what === 'deskdir') toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
   try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
 
-// Kachel-Menü: Öffnen, Auf dem Schreibtisch
+// Kachel-Menü: Öffnen, Auf dem Desktop
 function closePop() { $('pop').hidden = true; }
 function tileMenu(a, el, x, y) {
   const p = $('pop'); p.textContent = '';
@@ -35,9 +35,9 @@ function tileMenu(a, el, x, y) {
     p.append(b); return b;
   };
   item('▶', 'Öffnen', () => openApp(a));
-  item('🖥', 'Auf dem Schreibtisch', async () => {
+  item('🖥', 'Auf dem Desktop', async () => {
     const r = await window.tapeo.desk(a.id, !S.desktop.includes(a.id)); res(r);
-    if (S.gnome && r && r.ok && S.desktop.includes(a.id) === false) toast(r.msg + ' GNOME zeigt Schreibtisch-Symbole nur, wenn es dafür eingerichtet ist.', 'ok');
+    if (S.gnome && r && r.ok && S.desktop.includes(a.id) === false) toast(r.msg + ' GNOME zeigt Desktop-Symbole nur, wenn es dafür eingerichtet ist.', 'ok');
   }, S.desktop.includes(a.id));
   p.hidden = false;
   const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
@@ -88,6 +88,9 @@ function paint(s) {
   $('auto').closest('.opt').hidden = !s.trayCan;
   $('clip').checked = s.clip; $('clip').disabled = !s.clipInfo.can; $('clipHow').textContent = s.clipInfo.how;
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
+  const dd = s.deskdir || {};
+  $('fDesk').hidden = !dd.show;
+  if (dd.show) { $('deskdir').checked = !!dd.on; $('deskdir').disabled = !dd.on && !dd.can; $('deskSub').textContent = dd.on ? `„${dd.name}“ heißt jetzt Desktop.` : `„${dd.name}“ wird zu „Desktop“ wie unter Windows.`; $('deskHow').textContent = dd.on ? 'Alte Pfade führen über eine unsichtbare Verknüpfung weiter dorthin.' : (dd.can ? 'Alte Pfade gehen weiter; ausschalten stellt alles zurück.' : dd.why); }
   $('auto').checked = s.autostart;
   $('reicons').hidden = !s.original;
   $('welcome').hidden = !s.welcome;
@@ -104,7 +107,7 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast('Abgemeldet. Alle Apps sind jetzt abgemeldet.'); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['autoUpd', 'autoUpdate']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['deskdir', 'deskdir'], ['autoUpd', 'autoUpdate']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast('Symbole werden neu geholt …'); });

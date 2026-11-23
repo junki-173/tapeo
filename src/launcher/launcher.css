@@ -87,3 +87,17 @@ input.sw.busy { background:#d9a63a; }
 .toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:30; max-width:min(560px, calc(100% - 32px)); background:var(--acc); color:var(--bg); padding:10px 16px; border-radius:12px; box-shadow:0 6px 24px rgba(0,0,0,.25); font-size:14px; display:flex; gap:10px; align-items:center; }
 .toast .ti { font-weight:700; } .toast.ok .ti { color:#5fd38d; } .toast.warn .ti { color:#f2c14e; } .toast.err .ti { color:#ff8a80; }
 @media (prefers-color-scheme: dark) { .toast.ok .ti { color:#1f8a4c; } .toast.warn .ti { color:#a87400; } .toast.err .ti { color:#c62828; } }
+
+/* Wie gewohnt auf der Startseite (Seb, 23.11.2026: Helfer sind Funktionen, keine Einstellungen) */
+#feats { display:grid; gap:8px; }
+.fhead { margin:2px 2px 0; font-size:14px; } .fhead .mut { font-weight:400; }
+.fgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; }
+.feat { display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto 1fr; align-content:start; column-gap:12px; row-gap:6px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer; }
+.feat:hover { border-color:var(--acc); }
+.feat:has(input:disabled) { cursor:default; } .feat:has(input:disabled):hover { border-color:var(--line); }
+.fico { width:42px; height:42px; border-radius:11px; background:var(--c); display:grid; place-items:center; }
+.fico svg { width:26px; height:26px; }
+.ftx { display:grid; gap:1px; min-width:0; } .ftx b { font-size:14.5px; } .ftx span { color:var(--mut); font-size:12.5px; line-height:1.35; }
+.fhow { grid-column:1 / -1; color:var(--mut); font-size:12px; line-height:1.35; padding-top:2px; align-self:start; }
+.fhow:empty { display:none; }
+.fc-clip { --c:#2f9e8f; } .fc-emoji { --c:#f0a830; } .fc-desk { --c:#3b7be0; }

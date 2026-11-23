@@ -16,6 +16,7 @@ const comfort = require('./comfort');
 const account = require('./account');
 const emojikey = require('./emojikey');
 const updater = require('./updater');
+const deskdir = require('./deskdir');
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
@@ -221,7 +222,7 @@ async function runLauncher() {
   const pending = new Set();
   // Starter erst nach der Entscheidung beim ersten Start anlegen.
   const upd = new updater.Updater({ base: BASE, version: app.getVersion(), onChange: () => { send(); updNotify(); } });
-  // Ist tapaint als Programm installiert, zeigen Starter und Schreibtisch-Symbol direkt darauf.
+  // Ist tapaint als Programm installiert, zeigen Starter und Desktop-Symbol direkt darauf.
   const appsForDesk = () => { const t = upd.tapaint(); return APPS.map(a => a.id === 'tapaint' && t ? { ...a, own: { exec: t.path, wm: 'tapaint', hide: true } } : a); };
   const integ = () => { if (!cfg.welcomed) return; try { integrate.apply(appsForDesk(), cfg, iconOf); } catch (e) { log('Starter anlegen:', e.message); } };
   // Einmal Bescheid geben, wenn ein Update fertig eingespielt ist.
@@ -234,7 +235,7 @@ async function runLauncher() {
   };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     account: shared.signedIn() ? accountView() : null,
   });
@@ -376,6 +377,11 @@ async function runLauncher() {
   };
   ipcMain.handle('integrate', async (_e, what, on) => {
     // Antwortet mit einer kurzen Rückmeldung für den Launcher ("Läuft", "Aus", oder warum es nicht ging).
+    if (what === 'deskdir') {
+      let r; try { r = on ? deskdir.on(BASE) : deskdir.off(BASE); } catch (e) { log('Desktop-Ordner:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
+      log('Desktop-Ordner', on ? 'an' : 'aus', JSON.stringify(r));
+      integ(); send(); return r;
+    }
     if (!['menu', 'original', 'tray', 'autostart', 'clip', 'emoji', 'autoUpdate'].includes(what)) return;
     cfg[what] = !!on; save();
     if (what === 'autoUpdate') { if (on) upd.check(true); send(); return { ok: true, msg: on ? 'Updates kommen ab jetzt von selbst.' : 'Updates nur noch, wenn du sie startest.' }; }
@@ -437,7 +443,7 @@ async function runLauncher() {
     const a = APPS.find(x => x.id === id); if (!a) return;
     cfg.desktop = cfg.desktop.filter(x => x !== id); if (on) cfg.desktop.push(id);
     save(); integ(); send();
-    return { ok: true, msg: on ? `${a.name} liegt jetzt auf dem Schreibtisch.` : `${a.name} ist vom Schreibtisch weg.` };
+    return { ok: true, msg: on ? `${a.name} liegt jetzt auf dem Desktop.` : `${a.name} ist vom Desktop weg.` };
   });
 
   if (!process.argv.includes('--hidden') || !cfg.tray || !trayCan) create();
