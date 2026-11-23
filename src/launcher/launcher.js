@@ -32,6 +32,7 @@ function paint(s) {
   $('auto').checked = s.autostart;
   $('reicons').hidden = !s.original;
   $('welcome').hidden = !s.welcome;
+  if (s.welcome && !$('wPrev').childElementCount) for (const u of (s.tapsi || []).slice(0, 8)) { const i = document.createElement('img'); i.src = u; i.alt = ''; $('wPrev').appendChild(i); }
   $('wlogo').src = s.logo;
   $('orig').checked = s.original;
   $('ver').textContent = 'Version ' + s.version;

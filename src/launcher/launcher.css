@@ -29,8 +29,17 @@ button.small { padding:3px 10px !important; font-size:13px !important; margin-to
 .spin { position:absolute; top:22px; left:50%; width:28px; height:28px; margin-left:-14px; border:3px solid var(--line); border-top-color:var(--acc); border-radius:50%; animation:sp 0.9s linear infinite; }
 @keyframes sp { to { transform:rotate(360deg); } }
 #welcome { position:fixed; inset:0; background:var(--bg); display:grid; place-items:center; padding:24px; z-index:5; }
-.wbox { max-width:460px; text-align:center; display:grid; gap:10px; justify-items:center; }
-.wbox img { width:96px; height:96px; } .wbox h2 { font-size:20px; margin:0; } .wbox p { margin:0; } .wbox .hint { color:var(--mut); font-size:12.5px; }
+.wbox { max-width:620px; text-align:center; display:grid; gap:10px; justify-items:center; }
+.wbox > img { width:80px; height:80px; } .wbox h2 { font-size:20px; margin:0; } .wbox p { margin:0; } .wbox .hint { color:var(--mut); font-size:12.5px; }
 .card .hint + .check, .chips + .hint { margin-top:6px; }
 #deskGnome { margin:-4px 0 10px; }
 input:disabled + * , .check:has(input:disabled) { color:var(--mut); }
+
+.wopts { display:grid; grid-template-columns:1fr 1fr; gap:12px; width:100%; margin:6px 0; }
+@media (max-width:560px) { .wopts { grid-template-columns:1fr; } }
+button.wopt { display:grid; gap:8px; justify-items:center; align-content:start; padding:16px 14px !important; background:var(--card, #fff) !important; color:var(--fg) !important; border:1px solid var(--line) !important; border-radius:12px !important; text-align:center; }
+button.wopt:hover, button.wopt:focus-visible { border-color:var(--acc) !important; box-shadow:0 0 0 2px var(--acc); outline:0; }
+.wprev { display:grid; grid-template-columns:repeat(4, 44px); gap:6px; justify-content:center; min-height:94px; align-content:center; }
+.wprev img { width:44px; height:44px; }
+.wprev.wq { grid-template-columns:repeat(5, 34px); }
+.wprev.wq i { font:700 17px/34px system-ui, sans-serif; width:34px; height:34px; border-radius:8px; background:var(--line); color:var(--mut); font-style:normal; }

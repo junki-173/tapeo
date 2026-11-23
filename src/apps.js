@@ -19,7 +19,8 @@ const APPS = [
     urlMsa: 'https://outlook.live.com/mail/', sync: true },
   { id: 'onenote', pub: BRAND('onenote'), name: 'OneNote', glyph: 'note', color: '#8b5fd9', url: 'https://www.office.com/launch/onenote', sync: true },
   { id: 'onedrive', pub: BRAND('onedrive'), name: 'OneDrive', glyph: 'cloud', color: '#4a8fe0', url: 'https://onedrive.live.com/', sync: true },
-  { id: 'teams', pub: BRAND('teams'), name: 'Teams', glyph: 'chat', color: '#6a6fd9', url: 'https://teams.microsoft.com/', sync: true },
+  { id: 'teams', pub: BRAND('teams'), name: 'Teams', glyph: 'chat', color: '#6a6fd9', url: 'https://teams.microsoft.com/',
+    urlMsa: 'https://teams.live.com/v2/', sync: true },
   // tapaint (tapaint.app) gehört zu tapeo: das Bildbearbeitungsprogramm der Suite, ohne Microsoft-Anmeldung.
   // Original-Symbol = das tapaint-Logo (Tapsi-Kopf auf gelbem Kreis), öffentlich abrufbar.
   { id: 'tapaint', pub: ['https://tapaint.app/logo/icon-512.png'], name: 'tapaint', glyph: 'brush', color: '#c9972b', url: 'https://tapaint.app/editor', sync: false,

@@ -76,7 +76,11 @@ const cleanUA = ua => ua.replace(/\s(Electron|tapeo|Tapeo)\/\S+/g, '');
 
 let shared = null;
 // Private Microsoft-Konten haben für manche Apps eine eigene Adresse (urlMsa).
-const urlOf = a => (a.urlMsa && shared && shared.consumer) ? a.urlMsa : a.url;
+// Privates Microsoft-Konto? Erkannt an den Anmelde-Cookies oder, sicher, an Microsofts eigener Meldung
+// "AADSTS500200" (Arbeitskonto-Seite lehnt das private Konto ab); dann merkt tapeo es sich in einer Marke.
+const msaMark = () => path.join(BASE, 'consumer');
+const isMsa = () => !!(shared && shared.consumer) || fs.existsSync(msaMark());
+const urlOf = a => (a.urlMsa && isMsa()) ? a.urlMsa : a.url;
 const epochFile = path.join(PROFILE, 'tapeo-epoch');
 
 function startApp(id, extra = []) {
@@ -91,7 +95,7 @@ function startApp(id, extra = []) {
 }
 
 // Fenster für Webseiten (App-Fenster und Anmeldefenster des Launchers).
-function webWindow(url, title, icon, inside) {
+function webWindow(url, title, icon, inside, msaUrl) {
   const win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 640, minHeight: 420, title, icon, backgroundColor: '#f6f3ec', autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true },
@@ -114,6 +118,19 @@ function webWindow(url, title, icon, inside) {
     if (i.key === 'F5' || (i.control && i.key.toLowerCase() === 'r')) { wc.reload(); e.preventDefault(); }
     else if (i.alt && i.key === 'ArrowLeft') { wc.navigationHistory.goBack(); e.preventDefault(); }
     else if (i.alt && i.key === 'ArrowRight') { wc.navigationHistory.goForward(); e.preventDefault(); }
+  });
+  // Lehnt die Arbeitskonto-Anmeldung ein privates Konto ab, einmal auf die Adresse für private Konten wechseln.
+  let swapped = false;
+  wc.on('did-finish-load', async () => {
+    if (swapped || !msaUrl) return;
+    let host = ''; try { host = new URL(wc.getURL()).hostname; } catch {}
+    if (!/(^|\.)login\.(microsoftonline|microsoft)\.com$/.test(host)) return;
+    let hit = false; try { hit = await wc.executeJavaScript("!!document.body && document.body.innerText.includes('AADSTS500200')", true); } catch {}
+    if (!hit || win.isDestroyed()) return;
+    swapped = true;
+    try { fs.writeFileSync(msaMark(), ''); } catch {}
+    log('Privates Konto erkannt, wechsle zu', msaUrl);
+    wc.loadURL(msaUrl);
   });
   if (url) win.loadURL(url);
   return win;
@@ -140,15 +157,15 @@ async function runApp() {
   await app.whenReady();
   Menu.setApplicationMenu(null);
   const inside = catalog.insideFor(ME);
-  const open = () => webWindow(urlOf(ME), ME.name, iconOf(ME.id), inside);
+  const open = () => webWindow(urlOf(ME), ME.name, iconOf(ME.id), inside, ME.urlMsa);
   // Fenster sofort zeigen, die Seite erst laden, wenn die Anmeldung übernommen ist.
-  const first = webWindow(null, ME.name, iconOf(ME.id), inside);
+  const first = webWindow(null, ME.name, iconOf(ME.id), inside, ME.urlMsa);
   if (ME.sync) await setupShared(reset => { if (reset) BrowserWindow.getAllWindows().forEach(w => w.webContents.loadURL(urlOf(ME))); });
   downloads();
   if (!first.isDestroyed()) first.loadURL(urlOf(ME));
-  // Original-Symbol: einmal holen (höchstens alle 7 Tage neu), sobald die App-Seite selbst geladen ist.
+  // Original-Symbol: nur holen, wenn der Starter noch keines gefunden hat, sobald die App-Seite selbst geladen ist.
   if (cfg.original) {
-    let old = true; try { old = Date.now() - fs.statSync(ownIcon(ME.id)).mtimeMs > 7 * 864e5; } catch {}
+    let old = !fs.existsSync(ownIcon(ME.id));
     const setAll = () => BrowserWindow.getAllWindows().forEach(w => { if (w.isVisible()) w.setIcon(nativeImage.createFromPath(iconOf(ME.id))); });
     let busy = false;
     const tryIcon = async () => {
@@ -184,7 +201,7 @@ async function runLauncher() {
   const integ = () => { if (!cfg.welcomed) return; try { integrate.apply(APPS, cfg, iconOf); } catch (e) { log('Starter anlegen:', e.message); } };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), autostart: cfg.autostart, welcome: !cfg.welcomed,
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(),
   });
   const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
@@ -222,9 +239,10 @@ async function runLauncher() {
     w.webContents.on('did-finish-load', check);
     w.on('closed', async () => { await shared.flush(); send(); fetchIcons(); });
   });
-  ipcMain.handle('account', () => { webWindow('https://myaccount.microsoft.com/', 'Tapeo – Konto', iconOf('tapeo'), msInside); });
+  ipcMain.handle('account', () => { webWindow(isMsa() ? 'https://account.microsoft.com/' : 'https://myaccount.microsoft.com/', 'Tapeo – Konto', iconOf('tapeo'), msInside, 'https://account.microsoft.com/'); });
   ipcMain.handle('logout', async () => {
     try { await session.defaultSession.clearStorageData(); } catch (e) { log(e.message); }
+    try { fs.unlinkSync(msaMark()); } catch {}
     const epoch = await shared.logout();
     fs.writeFileSync(epochFile, String(epoch));
     send();
@@ -247,7 +265,6 @@ async function runLauncher() {
   // Original-Symbole im Hintergrund holen, ohne dass jemand die Apps öffnen muss: jede Seite
   // einmal unsichtbar laden, Symbol nehmen, wieder schließen. Nacheinander, höchstens alle 7 Tage.
   let fetching = false;
-  const isOld = id => { try { return Date.now() - fs.statSync(ownIcon(id)).mtimeMs > 7 * 864e5; } catch { return true; } };
   const fetchIcons = async () => {
     if (!cfg.original || fetching) return;
     fetching = true;
@@ -258,23 +275,22 @@ async function runLauncher() {
       if (!fs.existsSync(mark)) { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); fs.writeFileSync(mark, ''); }
     } catch (e) { log('Symbole:', e.message); }
     pending.clear();
-    // Marke <id>.pub: Symbol stammt von der öffentlichen Adresse und wird nach der Anmeldung durch das der App-Seite ersetzt.
-    const pubMark = id => path.join(BASE, 'icons', id + '.pub');
     const noneMark = id => path.join(BASE, 'icons', id + '.none');
     const fresh = f => { try { return Date.now() - fs.statSync(f).mtimeMs < 864e5; } catch { return false; } };
-    // Ohne Fund höchstens einmal am Tag neu suchen.
-    const need = a => !fresh(noneMark(a.id)) && (isOld(a.id) || (fs.existsSync(pubMark(a.id)) && shared.signedIn()));
-    for (const a of APPS) if (need(a) && !(a.sync && !shared.signedIn() && fs.existsSync(ownIcon(a.id)))) pending.add(a.id);
+    // Ein gefundenes Symbol bleibt (kein späteres Austauschen); ohne Fund höchstens einmal am Tag neu suchen.
+    const need = a => !fs.existsSync(ownIcon(a.id)) && !fresh(noneMark(a.id));
+    for (const a of APPS) if (need(a)) pending.add(a.id);
     send();
-    // 1. Runde, auch ohne Anmeldung: öffentliche Adressen.
-    for (const a of APPS) {
-      if (!cfg.original) break;
-      if (!a.pub || fs.existsSync(ownIcon(a.id))) continue;
+    // 1. Runde, alle gleichzeitig und ohne Anmeldung: öffentliche Adressen. Das dauert ein, zwei Sekunden.
+    await Promise.all(APPS.filter(a => a.pub && need(a)).map(async a => {
       try {
-        if (await require('./siteicon').fetchPublic(session.defaultSession, a.pub, ownIcon(a.id))) { fs.writeFileSync(pubMark(a.id), ''); if (!shared.signedIn()) pending.delete(a.id); send(); }
+        if (await require('./siteicon').fetchPublic(session.defaultSession, a.pub, ownIcon(a.id))) { pending.delete(a.id); send(); }
       } catch (e) { log('Symbol', a.id, e.message); }
-    }
-    // 2. Runde: Symbol der App-Seite selbst (braucht bei Microsoft die Anmeldung).
+    }));
+    // Was jetzt noch fehlt und erst mit Anmeldung zu holen wäre, zeigt bis dahin keinen Ladekreis.
+    for (const a of APPS) if (a.sync && !shared.signedIn()) pending.delete(a.id);
+    send();
+    // 2. Runde, nur für Apps ohne öffentliches Symbol: das der App-Seite selbst (braucht bei Microsoft die Anmeldung).
     for (const a of APPS) {
       if (!cfg.original) break;
       if (a.sync && !shared.signedIn()) continue;
@@ -299,8 +315,7 @@ async function runLauncher() {
           w.webContents.on('did-start-navigation', (_e, _u, _inPage, main) => { if (main) clearTimeout(quiet); });
           w.loadURL(urlOf(a)).catch(() => {});
         });
-        if (ok && await require('./siteicon').fetchIcon(w.webContents, ownIcon(a.id))) { try { fs.unlinkSync(pubMark(a.id)); } catch {} }
-        else if (!ok) log('Symbol: Seite nicht erreicht', a.id);
+        if (!(ok && await require('./siteicon').fetchIcon(w.webContents, ownIcon(a.id))) && !ok) log('Symbol: Seite nicht erreicht', a.id);
       } catch (e) { log('Symbol', a.id, e.message); }
       if (!w.isDestroyed()) w.destroy();
       if (!fs.existsSync(ownIcon(a.id))) { try { fs.writeFileSync(noneMark(a.id), ''); } catch {} }

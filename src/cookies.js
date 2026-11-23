@@ -15,7 +15,7 @@ const key = c => `${c.name}\n${c.domain}\n${c.path}`;
 const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('Frist: ' + what)), ms))]);
 const AUTH = /^(ESTSAUTH|ESTSAUTHPERSISTENT|__Host-MSAAUTH|__Host-MSAAUTHP|MSPAuth|TAPEO_TEST_AUTH)$/;
 // Anmelde-Cookies eines privaten Microsoft-Kontos (login.live.com); Firmen- und Schulkonten haben nur ESTS….
-const MSA = /^(__Host-MSAAUTH|__Host-MSAAUTHP|MSPAuth|TAPEO_TEST_MSA)$/;
+const MSA = /^(__Host-MSAAUTH|__Host-MSAAUTHP|MSAAUTH|MSAAUTHP|MSPAuth|MSPProf|WLSSC|TAPEO_TEST_MSA)$/;
 
 class Shared {
   constructor(dir, domains, inDomains) {
