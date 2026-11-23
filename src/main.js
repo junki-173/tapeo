@@ -209,7 +209,14 @@ async function runLauncher() {
   Menu.setApplicationMenu(null);
   let win = null, loginWin = null, tray = null, quitting = false;
   // Zeigt diese Oberfläche Symbole im Infobereich? Sonst nie im Hintergrund weiterlaufen.
-  const trayCan = await desk.trayOk();
+  // Beim Anmelden (--hidden aus dem Autostart) ist die Leiste oft noch nicht da: ein Infobereich-Symbol, das vor
+  // dem StatusNotifierWatcher angelegt wird, erscheint nie (Seb, 23.11.2026: tapeo „kommt beim Neustart nicht hoch“).
+  // Darum bis zu 40 s auf den Infobereich warten.
+  let trayCan = await desk.trayOk();
+  if (!trayCan && process.argv.includes('--hidden') && !process.env.TAPEO_TEST_TRAY) {
+    for (let i = 0; i < 40 && !trayCan; i++) { await new Promise(r => setTimeout(r, 1000)); trayCan = await desk.trayOk(); }
+    log('Autostart: Infobereich ' + (trayCan ? 'da' : 'nicht gefunden'));
+  }
   if (!trayCan) log('Kein Infobereich auf dieser Oberfläche (' + desk.names() + '): tapeo endet mit dem Fenster');
   const pending = new Set();
   // Starter erst nach der Entscheidung beim ersten Start anlegen.

@@ -69,7 +69,7 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
   put('tapeo', 'Tapeo', '', 'Office', tIco);
   // Beim Anmelden im Hintergrund starten (nur das Symbol im Infobereich).
   const auto = path.join(process.env.TAPEO_TEST_DATA ? path.join(process.env.TAPEO_TEST_DATA, 'autostart') : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart'), 'tapeo.desktop');
-  if (autostart) { fs.mkdirSync(path.dirname(auto), { recursive: true }); fs.writeFileSync(auto, text('Tapeo', ' --hidden', tIco, 'tapeo', 'Office', false)); }
+  if (autostart) { fs.mkdirSync(path.dirname(auto), { recursive: true }); fs.writeFileSync(auto, text('Tapeo', ' --hidden', tIco, 'tapeo', 'Office', false) + 'X-KDE-autostart-after=panel\nX-GNOME-Autostart-Delay=5\nX-GNOME-Autostart-enabled=true\n'); }
   else { try { fs.unlinkSync(auto); } catch {} }
   for (const a of apps) {
     const src = pick(a.id) || path.join(ICONS, 'web.png');
