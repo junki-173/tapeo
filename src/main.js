@@ -406,7 +406,16 @@ async function runLauncher() {
   // Neu starten mit der eben eingespielten Fassung (dieselbe Datei, neuer Inhalt).
   ipcMain.handle('upd-restart', () => {
     const me = upd.self(); if (!me) return;
-    app.relaunch({ execPath: me, args: process.argv.slice(1).filter(a => a !== '--hidden') });
+    // Nicht app.relaunch: das erbt die Umgebung der laufenden AppImage-Laufzeit (APPDIR, LD_LIBRARY_PATH in den
+    // alten Mount) und startet, bevor der alte Prozess weg ist; die AppImage-Laufzeit meldete dann „Cannot mount
+    // AppImage, please check your FUSE setup“ (Seb, 23.11.2026). Jetzt: kleine Shell wartet, bis tapeo beendet ist,
+    // und startet die Datei mit bereinigter Umgebung.
+    const args = process.argv.slice(1).filter(a => a !== '--hidden');
+    const env = updater.cleanEnv();
+    if (!fuseOk()) env.APPIMAGE_EXTRACT_AND_RUN = '1';
+    const c = spawn('/bin/sh', ['-c', 'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; shift; exec "$@"', 'tapeo-restart', String(process.pid), me, ...args],
+      { detached: true, stdio: 'ignore', env, cwd: require('node:os').homedir() });
+    c.unref();
     quitting = true; app.quit();
   });
   if (process.env.TAPEO_TEST_INSTALL) setTimeout(() => upd.update(process.env.TAPEO_TEST_INSTALL).then(() => integ()), 300);
@@ -511,3 +520,11 @@ async function runEmoji() {
 }
 
 if (ME) runApp(); else if (EMOJI) runEmoji(); else if (!APP_ID) runLauncher();
+
+// FUSE 2 für AppImages (Typ 2 braucht fusermount und libfuse.so.2); ohne entpackt die Laufzeit sich selbst.
+function fuseOk() {
+  const has = f => { try { fs.accessSync(f); return true; } catch { return false; } };
+  const lib = ['/usr/lib/libfuse.so.2', '/usr/lib64/libfuse.so.2', '/lib/x86_64-linux-gnu/libfuse.so.2', '/usr/lib/x86_64-linux-gnu/libfuse.so.2'].some(has);
+  const fm = (process.env.PATH || '/usr/bin').split(':').some(d => has(path.join(d, 'fusermount')));
+  return has('/dev/fuse') && lib && fm;
+}

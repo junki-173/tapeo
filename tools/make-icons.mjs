@@ -59,12 +59,21 @@ for (const a of apps) png(a.id, tile(a.color, a.glyph));
 png('web', tile('#8a94a6', 'web'));
 // Neutraler Platzhalter, solange ein Original-Symbol noch nicht geholt ist.
 png('blank', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect x="12" y="12" width="232" height="232" rx="52" fill="#d9d6cf"/></svg>`);
-// Launcher (Seb, 23.11.2026: das Büro-Bild war „cluttered“, im Infobereich nicht zu erkennen → minimal):
-// blaue Kachel, weißer Bildschirm mit drei Kacheln. Liest sich auch mit 22 px, hebt sich vom gelben tapaint ab.
+// Launcher (Seb, 23.11.2026: das Büro-Bild war „cluttered“, im Infobereich nicht zu erkennen → minimal, aber mit
+// Tapsi): blaue Kachel, Tapsis Kopf wie im tapaint-Logo (logo/tapaint-icon.svg) oben rechts, sein Rüssel zeigt auf
+// einen weißen Bildschirm mit drei Kacheln. Liest sich auch mit 22 px, hebt sich vom gelben tapaint ab.
+const HEAD = `<path d="M58 88C74 82 92 92 96 112L104 240L40 240C56 142 62 128 62 114Z" fill="${K}"/>
+<path d="M66 92C50 84 32 86 24 98C18 108 22 120 34 124C46 128 60 124 70 116Z" fill="${K}"/>
+<path d="M28 100C18 102 10 110 9 120C8 127 12 131 17 129C20 128 20 123 19 120C20 114 24 110 30 109Z" fill="${K}"/>
+<circle cx="64" cy="80" r="11" fill="${K}"/><circle cx="64" cy="80" r="6" fill="#f2efe8"/>
+<circle cx="44" cy="100" r="3.2" fill="#fff"/><circle cx="44.6" cy="100.6" r="1.7" fill="#111"/>
+<ellipse cx="50" cy="112" rx="5" ry="3" fill="#ff8fa3" opacity=".55"/>`;
 export const TAPEO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-<rect x="12" y="12" width="232" height="232" rx="52" fill="#3b6fd8"/>
-<rect x="40" y="48" width="176" height="124" rx="16" fill="#fff"/>
-<rect x="60" y="72" width="38" height="76" rx="8" fill="#2b7cd3"/><rect x="109" y="72" width="38" height="76" rx="8" fill="#21a366"/><rect x="158" y="72" width="38" height="76" rx="8" fill="#d35230"/>
-<rect x="108" y="172" width="40" height="18" fill="#fff"/><rect x="84" y="188" width="88" height="12" rx="6" fill="#fff"/></svg>`;
+<defs><clipPath id="c"><rect x="12" y="12" width="232" height="232" rx="52"/></clipPath></defs>
+<rect x="12" y="12" width="232" height="232" rx="52" fill="#3b6fd8"/><g clip-path="url(#c)">
+<g transform="translate(103 -65) scale(1.5)">${HEAD}</g>
+<g transform="translate(22 150)"><rect width="100" height="70" rx="10" fill="#fff"/>
+<rect x="12" y="14" width="22" height="42" rx="5" fill="#2b7cd3"/><rect x="39" y="14" width="22" height="42" rx="5" fill="#21a366"/><rect x="66" y="14" width="22" height="42" rx="5" fill="#d35230"/>
+<rect x="40" y="70" width="20" height="10" fill="#fff"/><rect x="26" y="78" width="48" height="8" rx="4" fill="#fff"/></g></g></svg>`;
 png('tapeo', TAPEO_SVG);
 console.log('Symbole in', out);
