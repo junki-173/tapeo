@@ -15,6 +15,12 @@ const data = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || p
 const dataDirs = () => (process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':').filter(Boolean);
 const q = s => '"' + String(s).replace(/(["\\`$])/g, '\\$1') + '"';
 const cmdLine = () => [...integrate.command(), '--emoji'].map(q).join(' ');
+// KDE: Meta + . öffnet die originale Plasma-Auswahl über emoji.sh, das laufende tapeo fügt danach ein (emojihost.js).
+// Gibt es plasma-emojier nicht, bleibt es beim eigenen Emoji-Fenster von tapeo.
+const kdeCmd = () => {
+  if (desk.has('plasma-emojier')) { try { return q(require('./emojihost').writeScript(['plasma-emojier'])); } catch (e) { log('Emoji-Skript:', e.message); } }
+  return cmdLine();
+};
 const cmdText = () => [...integrate.command(), '--emoji'].join(' ');
 
 const GN_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys';
@@ -48,7 +54,7 @@ async function kdeOn() {
   try { const old = path.join(data(), 'applications', KDE_ID); if (fs.readFileSync(old, 'utf8').includes('X-Tapeo=1')) fs.unlinkSync(old); } catch {}
   const dir = path.join(data(), 'kglobalaccel');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, OUR_ID), `[Desktop Entry]\nType=Application\nName=Emoji (tapeo)\nExec=${cmdLine()}\nIcon=tapeo\nX-KDE-GlobalAccel-CommandShortcut=true\nX-KDE-Shortcuts=Meta+.\nStartupNotify=false\n`);
+  fs.writeFileSync(path.join(dir, OUR_ID), `[Desktop Entry]\nType=Application\nName=Emoji (tapeo)\nExec=${kdeCmd()}\nIcon=tapeo\nX-KDE-GlobalAccel-CommandShortcut=true\nX-KDE-Shortcuts=Meta+.\nStartupNotify=false\n`);
   return kga(async call => {
     const ours = act(OUR_ID, 'Emoji (tapeo)');
     // Wem gehört Meta + . gerade? Meist der Plasma-Auswahl (org.kde.plasma.emojier.desktop).
@@ -90,7 +96,8 @@ async function kdeOff() {
 // Beim Start nur den Befehl nachziehen (Pfad des AppImage kann sich ändern), Kürzel bleiben.
 function kdeRefresh() {
   const f = path.join(data(), 'kglobalaccel', OUR_ID);
-  try { const t = fs.readFileSync(f, 'utf8'); const n = t.replace(/^Exec=.*$/m, 'Exec=' + cmdLine()); if (n !== t) fs.writeFileSync(f, n); } catch {}
+  // Geänderter Befehl: neu anmelden lassen, kglobalaccel hält sonst den alten bis zur nächsten Anmeldung fest.
+  try { const t = fs.readFileSync(f, 'utf8'); const n = t.replace(/^Exec=.*$/m, 'Exec=' + kdeCmd()); if (n !== t) { fs.writeFileSync(f, n); return kdeOn(); } } catch {}
   try { const old = path.join(data(), 'applications', KDE_ID); if (fs.readFileSync(old, 'utf8').includes('X-Tapeo=1')) { fs.unlinkSync(old); return kdeOn(); } } catch {}
   return Promise.resolve();
 }
@@ -130,7 +137,7 @@ async function refresh() { const m = mode(); if (m === 'kde') await kdeRefresh()
 function info() {
   const m = mode();
   const how = {
-    kde: 'Meta + . öffnet dann das Emoji-Fenster von tapeo statt der Plasma-Auswahl. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.',
+    kde: desk.has('plasma-emojier') ? 'Meta + . öffnet wie gewohnt die Emoji-Auswahl von Plasma. Was du dort anklickst, fügt tapeo direkt ein, wo du gerade schreibst.' : 'Meta + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.',
     gnome: 'Super + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.',
     manual: 'Lege in den Einstellungen deiner Oberfläche ein Tastenkürzel (z. B. Super + .) für diesen Befehl an: ' + cmdText(),
   }[m];

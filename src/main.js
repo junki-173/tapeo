@@ -392,6 +392,7 @@ async function runLauncher() {
       if (on && ok === false) { cfg.emoji = false; save(); send(); return { ok: false, msg: 'Das Kürzel ließ sich nicht einrichten. Details stehen im Protokoll.' }; }
       send();
       if (!on) return { ok: true, msg: 'Aus. Meta + . öffnet wieder die Auswahl deiner Oberfläche.' };
+      if (desk.kde()) require('./emojihost').serve(BASE);
       // Die Erlaubnis für Tastatureingaben gleich jetzt einholen, nicht erst beim ersten Emoji.
       if (emojikey.info().grant) {
         try { await require('./inject').portal(BASE, []); log('Portal-Freigabe für Emoji erteilt'); }
@@ -454,7 +455,7 @@ async function runLauncher() {
   try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); }, 800); }); } catch {}
   setTray();
   if (cfg.clip) comfort.startClip().catch(e => log('Zwischenablage:', e.message));
-  if (cfg.emoji) emojikey.refresh();
+  if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) require('./emojihost').serve(BASE); }
   app.on('second-instance', showWin);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);

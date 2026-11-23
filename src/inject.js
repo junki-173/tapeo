@@ -72,23 +72,25 @@ async function portal(base, keys) {
 
 // Zwischenablage für das Einfügen leihen und danach zurückgeben (Text oder Bild).
 // Electron 45: Lesen der Zwischenablage ist asynchron, darum überall await.
-async function borrow(text) {
-  const fmts = await clipboard.availableFormats();
-  const prev = fmts.some(f => f.startsWith('image/')) ? { img: await clipboard.readImage() } : { text: await clipboard.readText() };
+// Electron 45 hat nur noch readText/writeText/has/read/write (asynchron); availableFormats/readImage gibt es nicht
+// mehr. Daran scheiterte das Einfügen bisher still (Seb, 23.11.2026). Gemerkt und zurückgelegt wird darum Text.
+async function snapshot() { try { return { text: await clipboard.readText() }; } catch { return { text: '' }; } }
+async function borrow(text, known) {
+  const prev = known || await snapshot();
   await clipboard.writeText(text);
   return async () => {
     await wait(700);
     if (await clipboard.readText() !== text) return; // inzwischen selbst etwas kopiert
-    if (prev.img && !prev.img.isEmpty()) await clipboard.writeImage(prev.img); else if (prev.text) await clipboard.writeText(prev.text);
+    if (prev && prev.text) await clipboard.writeText(prev.text);
   };
 }
 
 // Liefert, wie eingefügt wurde: 'type', 'paste' oder 'clipboard' (nur kopiert).
-async function insert(text, base, { terminal = false } = {}) {
+async function insert(text, base, { terminal = false, prev = null } = {}) {
   if (process.env.TAPEO_TEST_INJECT === 'clipboard') { await clipboard.writeText(text); return 'clipboard'; }
   if (!desk.wayland() && desk.has('xdotool') && await tryRun('xdotool', ['type', '--clearmodifiers', '--', text])) return 'type';
   if (desk.wayland() && desk.has('wtype') && await tryRun('wtype', ['--', text])) return 'type';
-  const give = await borrow(text);
+  const give = await borrow(text, prev);
   try {
     // Höchstens 8 s: hängt das Portal, bleibt das Emoji in der Zwischenablage (kein hängender Prozess mehr).
     await Promise.race([portal(base, terminal ? [KEY.ctrl, KEY.shift, KEY.v] : [KEY.ctrl, KEY.v]), wait(8000).then(() => { throw new Error('Portal antwortet nicht'); })]);
@@ -101,4 +103,4 @@ async function insert(text, base, { terminal = false } = {}) {
   }
 }
 
-module.exports = { insert, portal };
+module.exports = { insert, portal, snapshot };

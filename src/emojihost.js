@@ -1,0 +1,84 @@
+// Emoji mit der Auswahl des Systems, aber direkt eingefügt (Seb, 23.11.2026: „das originale Emoji-Board von
+// Plasma verwenden, nur dass die Funktionsweise angepasst wird … es soll sich nicht anders anfühlen“).
+//
+// Meta + . startet ein kleines Skript (emoji.sh): es sagt dem laufenden tapeo „Begin“ (Zwischenablage merken),
+// startet die originale Auswahl (plasma-emojier), die beim Auswählen kopiert und sich schließt, und sagt dann
+// „Paste“. tapeo prüft, ob jetzt ein neues Emoji in der Zwischenablage liegt, drückt Strg + V im vorher aktiven
+// Fenster (Desktop-Portal, inject.js) und legt die alte Zwischenablage zurück. Läuft tapeo nicht, bleibt es beim
+// Kopieren wie gewohnt. D-Bus-Name app.tapaint.Tapeo, Objekt /tapeo.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { clipboard } = require('electron');
+const { Bus } = require('./dbus');
+const { log } = require('./log');
+
+const NAME = 'app.tapaint.Tapeo';
+const IFACE = 'app.tapaint.Tapeo';
+const XML = `<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node><interface name="${IFACE}"><method name="Begin"/><method name="Paste"/></interface>
+<interface name="org.freedesktop.DBus.Introspectable"><method name="Introspect"><arg name="xml" type="s" direction="out"/></method></interface>
+<interface name="org.freedesktop.DBus.Peer"><method name="Ping"/></interface></node>`;
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}]/u;
+const isEmoji = t => !!t && t.length <= 40 && !/\s/.test(t) && EMOJI.test(t);
+
+const dataHome = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+const scriptPath = () => path.join(dataHome(), 'tapeo', 'emoji.sh');
+// Das Skript, das das Kürzel startet. picker = Befehl der Auswahl des Systems.
+function writeScript(picker) {
+  const f = scriptPath();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+  fs.writeFileSync(f, `#!/bin/sh
+# Von tapeo angelegt: die Emoji-Auswahl des Systems öffnen, danach fügt tapeo das Emoji direkt ein.
+D=${NAME}
+call() { gdbus call --session --dest "$D" --object-path /tapeo --method "$D.$1" >/dev/null 2>&1 || dbus-send --session --print-reply --dest="$D" /tapeo "$D.$1" >/dev/null 2>&1; }
+call Begin
+${picker.map(q).join(' ')} "$@"
+call Paste
+`, { mode: 0o755 });
+  fs.chmodSync(f, 0o755);
+  return f;
+}
+
+let served = null;
+async function serve(base) {
+  if (served) return served;
+  served = (async () => {
+    const inject = require('./inject');
+    const bus = await Bus.connect();
+    const [r] = await bus.requestName(NAME);
+    if (r !== 1 && r !== 4) { log('Emoji: D-Bus-Name belegt (' + r + ')'); bus.close(); served = null; return false; }
+    let before = null, busy = false;
+    bus.on('call', async m => {
+      try {
+        if (m.iface === 'org.freedesktop.DBus.Introspectable' && m.member === 'Introspect') return bus.reply(m, 's', [XML]);
+        if (m.iface === 'org.freedesktop.DBus.Peer' && m.member === 'Ping') return bus.reply(m, '', []);
+        if (m.path !== '/tapeo') return bus.replyError(m, 'org.freedesktop.DBus.Error.UnknownObject', m.path);
+        if (m.member === 'Begin') {
+          before = await inject.snapshot();
+          log('Emoji: Auswahl geöffnet');
+          return bus.reply(m, '', []);
+        }
+        if (m.member === 'Paste') {
+          bus.reply(m, '', []);
+          if (busy) return; busy = true;
+          try {
+            const now = (await clipboard.readText()) || '';
+            if (!isEmoji(now) || (before && before.text === now)) { log('Emoji: nichts Neues gewählt'); return; }
+            const how = await inject.insert(now, base, { prev: before });
+            log('Emoji eingefügt über', how);
+          } finally { busy = false; before = null; }
+          return;
+        }
+        bus.replyError(m, 'org.freedesktop.DBus.Error.UnknownMethod', m.member || '');
+      } catch (e) { log('Emoji (D-Bus):', e.message); }
+    });
+    bus.on('close', () => { served = null; });
+    log('Emoji: bereit über D-Bus');
+    return true;
+  })().catch(e => { log('Emoji: D-Bus-Dienst:', e.message); served = null; return false; });
+  return served;
+}
+
+module.exports = { serve, writeScript, scriptPath, isEmoji, NAME };
