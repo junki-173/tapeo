@@ -162,6 +162,17 @@ function localTapaint(base) {
   try { const t = JSON.parse(fs.readFileSync(path.join(base, 'installed.json'), 'utf8')).tapaint; return t && t.path && fs.existsSync(t.path) ? t.path : null; } catch { return null; }
 }
 // Ein AppImage aus einem AppImage starten: die Variablen der eigenen Laufzeit nicht weitergeben.
-function cleanEnv() { const e = { ...process.env }; for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD', 'CHROME_DESKTOP']) delete e[k]; return e; }
+// Umgebung für fremde Programme (tapaint): ohne Spuren von tapeos AppImage und Electron. Electron setzt für sich
+// XDG_CURRENT_DESKTOP um (Original in ORIGINAL_XDG_CURRENT_DESKTOP) und unter X11 GDK_BACKEND; geerbt hängt das
+// andere Programm am falschen Grafiksystem (Seb, 23.11.2026: tapaint aus tapeo weiß und eingefroren).
+function cleanEnv() {
+  const e = { ...process.env };
+  if (e.ORIGINAL_XDG_CURRENT_DESKTOP) e.XDG_CURRENT_DESKTOP = e.ORIGINAL_XDG_CURRENT_DESKTOP;
+  for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD', 'CHROME_DESKTOP', 'ORIGINAL_XDG_CURRENT_DESKTOP', 'GDK_BACKEND', 'CHROME_WRAPPER', 'NO_AT_BRIDGE', 'GIO_LAUNCHED_DESKTOP_FILE', 'GIO_LAUNCHED_DESKTOP_FILE_PID']) delete e[k];
+  for (const k of Object.keys(e)) if (/^(ELECTRON_|GOOGLE_API_KEY|TAPEO_)/.test(k) && k !== 'TAPEO_DEBUG') delete e[k];
+  if (process.env.APPDIR && e.LD_LIBRARY_PATH) e.LD_LIBRARY_PATH = e.LD_LIBRARY_PATH.split(':').filter(p => p && !p.startsWith(process.env.APPDIR)).join(':') || undefined;
+  if (e.LD_LIBRARY_PATH === undefined) delete e.LD_LIBRARY_PATH;
+  return e;
+}
 
 module.exports = { Updater, newer, appsDir, localTapaint, cleanEnv };
