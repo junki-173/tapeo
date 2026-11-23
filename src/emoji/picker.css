@@ -1,0 +1,19 @@
+:root { --bg:#f6f3ec; --fg:#24242a; --mut:#6b6b76; --card:#fff; --line:#e3ded2; --sel:#e7e1d3; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1d1d22; --fg:#f0ede6; --mut:#a3a3ad; --card:#27272e; --line:#3a3a44; --sel:#383842; } }
+html, body { height:100%; }
+body { margin:0; display:flex; flex-direction:column; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); overflow:hidden; border:1px solid var(--line); box-sizing:border-box; border-radius:10px; }
+.emo, #grid button, #tabs button { font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Twemoji Mozilla",sans-serif; }
+#q { margin:10px 10px 6px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:inherit; font:inherit; outline:none; }
+#q:focus { border-color:var(--mut); }
+#tabs { display:flex; gap:2px; padding:0 8px 4px; border-bottom:1px solid var(--line); }
+#tabs button { flex:1; font-size:17px; padding:4px 0; border:0; border-radius:6px; background:transparent; cursor:pointer; opacity:.6; }
+#tabs button.on { opacity:1; background:var(--sel); }
+#grid { flex:1; overflow-y:auto; padding:6px 8px; display:grid; grid-template-columns:repeat(8, 1fr); grid-auto-rows:40px; align-content:start; gap:2px; }
+#grid h3 { grid-column:1 / -1; margin:6px 2px 2px; font-size:12px; font-weight:600; color:var(--mut); align-self:end; }
+#grid button { font-size:24px; border:0; border-radius:6px; background:transparent; cursor:pointer; padding:0; line-height:40px; }
+#grid button:hover { background:var(--sel); }
+#grid button.sel { background:var(--sel); outline:2px solid var(--mut); outline-offset:-2px; }
+#grid .none { grid-column:1 / -1; color:var(--mut); padding:12px 4px; }
+footer { display:flex; justify-content:space-between; gap:8px; padding:6px 12px 8px; border-top:1px solid var(--line); font-size:12px; color:var(--mut); }
+#name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.keys { white-space:nowrap; }

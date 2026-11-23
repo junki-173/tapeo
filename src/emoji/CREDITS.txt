@@ -1,0 +1,2 @@
+Namen und Schlagworte der Emoji: Emojibase (https://emojibase.dev), MIT-Lizenz.
+Die Emoji selbst zeichnet die Emoji-Schrift des Systems.

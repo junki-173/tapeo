@@ -13,9 +13,12 @@ const integrate = require('./integrate');
 const { init: logInit, log } = require('./log');
 const desk = require('./desktop');
 const comfort = require('./comfort');
+const emojikey = require('./emojikey');
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
+// tapeo --emoji: Emoji-Fenster (Tastenkürzel Meta + .), eigener kurzer Prozess.
+const EMOJI = !APP_ID && process.argv.includes('--emoji');
 const BASE = process.env.TAPEO_TEST_HOME || path.join(app.getPath('appData'), 'tapeo');
 const APPS = catalog.load(path.join(BASE, 'apps.json'));
 const ME = APP_ID ? APPS.find(a => a.id === APP_ID) : null;
@@ -23,14 +26,14 @@ const ME = APP_ID ? APPS.find(a => a.id === APP_ID) : null;
 if (APP_ID && !ME) { console.error(`Tapeo: unbekannte App "${APP_ID}"`); app.exit(2); }
 
 // Profil und Kennung müssen vor "ready" stehen.
-const PROFILE = ME ? path.join(BASE, 'apps', ME.id) : path.join(BASE, 'launcher');
+const PROFILE = ME ? path.join(BASE, 'apps', ME.id) : path.join(BASE, EMOJI ? 'emoji' : 'launcher');
 app.setPath('userData', PROFILE);
 const KENNUNG = ME ? `tapeo-${ME.id}` : 'tapeo';
 if (app.setDesktopName) app.setDesktopName(KENNUNG + '.desktop');
 
 const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
-let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false };
+let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
 // Frühere Fassung: ein Schalter für alle.
 if (!Array.isArray(cfg.desktop)) cfg.desktop = cfg.desktop ? APPS.map(a => a.id) : [];
@@ -70,7 +73,7 @@ function downloads() {
     });
   });
 }
-logInit(BASE, ME ? ME.id : 'launcher');
+logInit(BASE, ME ? ME.id : (EMOJI ? 'emoji' : 'launcher'));
 log('Start', process.argv.slice(1).join(' '));
 const cleanUA = ua => ua.replace(/\s(Electron|tapeo|Tapeo)\/\S+/g, '');
 
@@ -201,7 +204,7 @@ async function runLauncher() {
   const integ = () => { if (!cfg.welcomed) return; try { integrate.apply(APPS, cfg, iconOf); } catch (e) { log('Starter anlegen:', e.message); } };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(),
   });
   const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
@@ -325,8 +328,17 @@ async function runLauncher() {
     fetching = false; send();
   };
   ipcMain.handle('integrate', (_e, what, on) => {
-    if (!['menu', 'original', 'tray', 'autostart', 'clip'].includes(what)) return;
+    if (!['menu', 'original', 'tray', 'autostart', 'clip', 'emoji'].includes(what)) return;
     cfg[what] = !!on; save();
+    if (what === 'emoji') {
+      (on ? emojikey.on() : emojikey.off()).then(ok => {
+        if (on && ok === false) { cfg.emoji = false; save(); }
+        send();
+        // Die Erlaubnis für Tastatureingaben gleich jetzt einholen, nicht erst beim ersten Emoji.
+        if (on && ok !== false && emojikey.info().grant) require('./inject').portal(BASE, []).then(() => log('Portal-Freigabe für Emoji erteilt')).catch(e => log('Portal-Freigabe:', e.message));
+      });
+      return;
+    }
     if (what === 'clip') { (on ? comfort.startClip() : comfort.clipOff()).then(ok => { if (on && ok === false) { cfg.clip = false; save(); } send(); }); return; }
     if (what === 'tray') setTray();
     if (what === 'original' && on) fetchIcons();
@@ -351,6 +363,7 @@ async function runLauncher() {
   try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); }, 800); }); } catch {}
   setTray();
   if (cfg.clip) comfort.startClip().catch(e => log('Zwischenablage:', e.message));
+  if (cfg.emoji) emojikey.refresh();
   app.on('second-instance', showWin);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);
@@ -373,4 +386,54 @@ async function runLauncher() {
   fetchIcons();
 }
 
-if (ME) runApp(); else if (!APP_ID) runLauncher();
+// ---------- Emoji-Fenster ----------
+async function runEmoji() {
+  // Ein zweites Meta + . schließt das offene Fenster wieder (wie unter Windows).
+  if (!app.requestSingleInstanceLock()) return app.quit();
+  await app.whenReady();
+  Menu.setApplicationMenu(null);
+  const { screen, clipboard } = require('electron');
+  const inject = require('./inject');
+  const recentFile = path.join(BASE, 'emoji-recent.json');
+  let recent = []; try { recent = JSON.parse(fs.readFileSync(recentFile, 'utf8')); } catch {}
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'emoji', 'data.json'), 'utf8'));
+  const W = 380, H = 440;
+  const opt = { width: W, height: H, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false, title: 'Emoji', icon: iconOf('tapeo'),
+    backgroundColor: '#f6f3ec', webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'emoji', 'preload.js') } };
+  // Unter X11 am Mauszeiger, unter Wayland setzt die Oberfläche das Fenster selbst.
+  if (!desk.wayland()) {
+    try {
+      const p = screen.getCursorScreenPoint(), a = screen.getDisplayNearestPoint(p).workArea;
+      opt.x = Math.max(a.x, Math.min(p.x - W / 2, a.x + a.width - W)); opt.y = Math.max(a.y, Math.min(p.y + 16, a.y + a.height - H));
+    } catch {}
+  }
+  const win = new BrowserWindow(opt);
+  let busy = false;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  ipcMain.handle('emoji-data', () => ({ groups: data.groups, list: data.list, recent }));
+  ipcMain.on('emoji-ready', () => { win.show(); win.focus(); });
+  ipcMain.handle('emoji-close', () => app.quit());
+  ipcMain.handle('emoji-pick', async (_e, ch) => {
+    if (busy || typeof ch !== 'string' || ch.length > 32) return;
+    busy = true;
+    recent = [ch, ...recent.filter(x => x !== ch)].slice(0, 24);
+    try { fs.writeFileSync(recentFile, JSON.stringify(recent)); } catch {}
+    // Fenster weg, damit das vorige Fenster den Fokus zurückbekommt, dann dort einfügen.
+    win.hide();
+    await new Promise(ok => setTimeout(ok, desk.wayland() ? 250 : 120));
+    const how = await inject.insert(ch, BASE);
+    log('Emoji', how);
+    if (process.env.TAPEO_TEST_EMOJI_OUT) fs.writeFileSync(process.env.TAPEO_TEST_EMOJI_OUT, JSON.stringify({ ch, how, clip: await clipboard.readText() }));
+    if (how === 'clipboard' && Notification.isSupported() && !process.env.TAPEO_TEST_EMOJI_OUT) {
+      new Notification({ title: ch + ' kopiert', body: 'Mit Strg+V einfügen. Direkt einfügen braucht die Erlaubnis für Tastatureingaben.', icon: iconOf('tapeo') }).show();
+      await new Promise(ok => setTimeout(ok, 400));
+    }
+    app.quit();
+  });
+  win.on('blur', () => { if (!busy) app.quit(); });
+  app.on('second-instance', () => { if (!busy) app.quit(); });
+  win.loadFile(path.join(__dirname, 'emoji', 'picker.html'));
+}
+
+if (ME) runApp(); else if (EMOJI) runEmoji(); else if (!APP_ID) runLauncher();

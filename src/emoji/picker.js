@@ -1,0 +1,80 @@
+// Emoji-Fenster: suchen, auswählen, Klick oder Enter fügt dort ein, wo vorher getippt wurde.
+(async () => {
+  const $ = id => document.getElementById(id);
+  const { groups, list, recent } = await window.emoji.data();
+  // Suchtext je Emoji: deutscher und englischer Name plus Schlagworte.
+  const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
+  const items = list.map(([ch, en, de, kwEn, kwDe, g]) => ({ ch, name: de || en, g, hay: norm(`${de} ${en} ${kwDe} ${kwEn}`) }));
+  const byCh = new Map(items.map(e => [e.ch, e]));
+  const recentItems = recent.map(c => byCh.get(c) || { ch: c, name: '', g: -1 }).slice(0, 24);
+  let shown = [], sel = 0;
+
+  const sections = () => {
+    const out = [];
+    if (recentItems.length) out.push({ id: 'r', title: 'Zuletzt benutzt', icon: '🕘', items: recentItems });
+    groups.forEach((t, g) => { const its = items.filter(e => e.g === g); if (its.length) out.push({ id: 'g' + g, title: t, icon: its[0].ch, items: its }); });
+    return out;
+  };
+  const SECS = sections();
+  $('tabs').replaceChildren(...SECS.map(s => {
+    const b = document.createElement('button'); b.textContent = s.icon; b.title = s.title; b.dataset.sec = s.id; b.tabIndex = -1;
+    b.addEventListener('click', () => { $('q').value = ''; render(); document.getElementById('h-' + s.id)?.scrollIntoView(); $('q').focus(); });
+    return b;
+  }));
+
+  function render() {
+    const q = norm($('q').value.trim());
+    const grid = $('grid'); grid.replaceChildren(); shown = [];
+    const add = e => {
+      const b = document.createElement('button'); b.textContent = e.ch; b.title = e.name; b.tabIndex = -1; b.setAttribute('role', 'option');
+      const i = shown.length; shown.push({ e, b });
+      b.addEventListener('click', () => pick(e.ch));
+      b.addEventListener('mouseenter', () => { $('name').textContent = e.name; });
+      grid.append(b); return i;
+    };
+    if (q) {
+      const words = q.split(/\s+/);
+      const hits = items.filter(e => words.every(w => e.hay.includes(w)));
+      // Genau der Name zuerst, dann Namen, die so anfangen, dann im Namen; sonst kürzere Namen vorn.
+      const score = e => { const n = norm(e.name); return n === q ? 3 : n.startsWith(q) ? 2 : n.includes(q) ? 1 : 0; };
+      hits.sort((a, b) => score(b) - score(a) || (score(a) >= 2 ? a.name.length - b.name.length : 0));
+      hits.slice(0, 400).forEach(add);
+      if (!hits.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'Nichts gefunden'; grid.append(p); }
+    } else for (const s of SECS) {
+      const h = document.createElement('h3'); h.id = 'h-' + s.id; h.textContent = s.title; grid.append(h);
+      s.items.forEach(add);
+    }
+    select(0);
+  }
+  function select(i) {
+    if (!shown.length) { $('name').textContent = ''; return; }
+    sel = Math.max(0, Math.min(shown.length - 1, i));
+    shown.forEach((x, k) => x.b.classList.toggle('sel', k === sel));
+    shown[sel].b.scrollIntoView({ block: 'nearest' });
+    $('name').textContent = shown[sel].e.name;
+  }
+  const cols = () => { const c = getComputedStyle($('grid')).gridTemplateColumns.split(' ').length; return c || 8; };
+  function pick(ch) { window.emoji.pick(ch); }
+
+  // Aktiven Reiter beim Scrollen mitführen.
+  $('grid').addEventListener('scroll', () => {
+    if ($('q').value.trim()) return;
+    let cur = SECS[0] && SECS[0].id;
+    for (const s of SECS) { const h = document.getElementById('h-' + s.id); if (h && h.offsetTop - $('grid').scrollTop < 40) cur = s.id; }
+    for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.sec === cur);
+  });
+  $('q').addEventListener('input', render);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); window.emoji.close(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (shown[sel]) pick(shown[sel].e.ch); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); select(sel + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); select(sel - 1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); select(sel + cols()); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); select(sel - cols()); }
+    else if (document.activeElement !== $('q') && e.key.length === 1) $('q').focus();
+  });
+  render();
+  $('tabs').firstChild?.classList.add('on');
+  $('q').focus();
+  window.emoji.ready();
+})();

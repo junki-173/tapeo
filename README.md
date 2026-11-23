@@ -18,6 +18,7 @@ Beim ersten Start legt Tapeo die Starter unter `~/.local/share/applications` an 
 - `src/cookies.js`: gemeinsame Anmeldung über `~/.config/tapeo/session.bin`
 - `src/integrate.js`: Starter und Symbole
 - `src/desktop.js`: was die Oberfläche kann (Infobereich, Wayland, GNOME/KDE), `src/comfort.js`: Bereich „Wie gewohnt“ (eine Zwischenablage)
+- Emoji wie Win + . (`tapeo --emoji`): `src/emoji/` (Fenster, Daten aus Emojibase), `src/inject.js` (einfügen: xdotool, wtype, sonst Desktop-Portal „Fernsteuerung“ mit Strg+V), `src/dbus.js` (kleiner D-Bus-Client ohne Pakete), `src/emojikey.js` (Meta + .: KDE über eigenen Starter `org.kde.plasma.emojier.desktop`, GNOME über gsettings). Tests `test/emoji.mjs`, `test/portal.js`
 - `src/apps.js`: Kacheln; eigene Web-Apps in `~/.config/tapeo/apps.json` (`[{"id":"…","name":"…","url":"https://…"}]`)
 - `tools/make-icons.mjs`: Symbole neu erzeugen (`npm run icons`, braucht `rsvg-convert`)
 - `test/smoke.mjs`: Test ohne Microsoft-Konto (`xvfb-run -a npm test`)
