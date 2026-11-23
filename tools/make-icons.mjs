@@ -59,7 +59,13 @@ for (const a of apps) png(a.id, tile(a.color, a.glyph));
 png('web', tile('#8a94a6', 'web'));
 // Neutraler Platzhalter, solange ein Original-Symbol noch nicht geholt ist.
 png('blank', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect x="12" y="12" width="232" height="232" rx="52" fill="#d9d6cf"/></svg>`);
-// Launcher: ganzer Tapsi.
-png('tapeo', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect x="12" y="12" width="232" height="232" rx="52" fill="#f2e6c4"/>
-<g transform="translate(18 -18) scale(1.16)"><ellipse cx="100" cy="168" rx="70" ry="7" fill="#000" opacity=".1"/>${TAPSI}</g></svg>`);
+// Launcher: Tapsi vor einem kleinen App-Fenster mit drei Kacheln (eigene Zeichnung, kein Microsoft-Logo),
+// auf hellblauem Grund, damit tapeo sich vom gelben tapaint-Symbol abhebt.
+const WIN = `<g transform="translate(118 34)"><rect x="0" y="0" width="112" height="86" rx="12" fill="#fff" ${O}/>
+<path d="M0 12a12 12 0 0 1 12-12h88a12 12 0 0 1 12 12v8H0z" fill="#3b6fd8" ${O}/>
+<circle cx="13" cy="10.5" r="3" fill="#fff"/><circle cx="23" cy="10.5" r="3" fill="#fff" opacity=".7"/>
+<rect x="12" y="34" width="24" height="38" rx="6" fill="#2b7cd3"/><rect x="44" y="34" width="24" height="38" rx="6" fill="#21a366"/><rect x="76" y="34" width="24" height="38" rx="6" fill="#d35230"/></g>`;
+export const TAPEO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect x="12" y="12" width="232" height="232" rx="52" fill="#dbe7f8"/>
+${WIN}<g transform="translate(8 26) scale(1.06)"><ellipse cx="100" cy="168" rx="70" ry="7" fill="#000" opacity=".1"/>${TAPSI}</g></svg>`;
+png('tapeo', TAPEO_SVG);
 console.log('Symbole in', out);
