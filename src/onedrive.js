@@ -22,7 +22,7 @@ const { log } = require('./log');
 
 // Anwendungs-ID (Client) der App-Registrierung „Tapeo“. Nicht geheim.
 // Leer = noch nicht eingerichtet; dann gilt, was im Launcher eingetragen ist (config.json "msClientId").
-const CLIENT_ID = '';
+const CLIENT_ID = 'edd2c28c-65e9-4949-b4a2-69d889ee8fac';
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SCOPE = 'Files.ReadWrite User.Read offline_access';
 const AUTH = process.env.TAPEO_TEST_MSLOGIN || 'https://login.microsoftonline.com/common/oauth2/v2.0';
