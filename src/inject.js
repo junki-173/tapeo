@@ -13,6 +13,7 @@ const clip = require('./clip');
 const desk = require('./desktop');
 const { Bus, V } = require('./dbus');
 const { log } = require('./log');
+const kdenotify = require('./kdenotify');
 
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 const tryRun = (cmd, args, ms = 3000) => new Promise(ok => execFile(cmd, args, { timeout: ms }, e => ok(!e)));
@@ -27,6 +28,7 @@ const KEY = { ctrl: 29, shift: 42, v: 47 };
 async function portal(base, keys) {
   const tokFile = path.join(base, 'portal-token');
   const bus = await Bus.connect();
+  const release = await kdenotify.hold(base, bus);
   try {
     const sender = bus.name.slice(1).replace(/\./g, '_');
     let n = 0;
@@ -67,13 +69,13 @@ async function portal(base, keys) {
     }
     try { await bus.call({ dest: DESK.dest, path: session, iface: 'org.freedesktop.portal.Session', member: 'Close' }, [], 3000); } catch {}
     return true;
-  } finally { bus.close(); }
+  } finally { bus.close(); release(); }
 }
 
 // Dauerhafte Fernsteuerungs-Sitzung für das Emoji-Fenster im laufenden tapeo: einmal starten, dann für jedes Emoji
-// nur noch Strg + V schicken. KDE meldet „Fernsteuerung gestartet“ bei jedem Start einer Sitzung, also nur noch
-// einmal statt bei jedem Emoji, und das Anlegen (drei Rückfragen ans Portal) fällt weg (Seb, 25.11.2026: zu langsam,
-// jedes Mal die große Meldung).
+// nur noch Strg + V schicken; das Anlegen (drei Rückfragen ans Portal) fällt weg (Seb, 25.11.2026: zu langsam,
+// jedes Mal die große Meldung). KDE meldet „Fernsteuerung gestartet“ bei jedem Start einer Sitzung; diese
+// Meldung schaltet tapeo für die eigene Sitzung stumm (kdenotify.js).
 class Keeper {
   constructor(base) { this.base = base; this.s = null; this.opening = null; }
   async open() {
@@ -82,6 +84,8 @@ class Keeper {
     this.opening = (async () => {
       const tokFile = path.join(this.base, 'portal-token');
       const bus = await Bus.connect();
+      // KDE: „Fernsteuerung gestartet“ nur für tapeos eigene Sitzung stummschalten (kdenotify.js).
+      const release = await kdenotify.hold(this.base, bus);
       try {
         const sender = bus.name.slice(1).replace(/\./g, '_');
         let n = 0;
@@ -118,6 +122,7 @@ class Keeper {
         log('Fernsteuerung: Sitzung offen');
         return this.s;
       } catch (e) { bus.close(); throw e; }
+      finally { release(); }
     })().finally(() => { this.opening = null; });
     return this.opening;
   }

@@ -292,6 +292,8 @@ async function runLauncher() {
   if (!app.requestSingleInstanceLock()) return app.quit();
   await app.whenReady();
   Menu.setApplicationMenu(null);
+  // Wurde tapeo beendet, während die KDE-Meldung zur Fernsteuerung stumm war: alten Stand zurück.
+  require('./kdenotify').recover(BASE);
   let win = null, loginWin = null, tray = null, quitting = false;
   // Zeigt diese Oberfläche Symbole im Infobereich? Sonst nie im Hintergrund weiterlaufen.
   // Beim Anmelden (--hidden aus dem Autostart) ist die Leiste oft noch nicht da: ein Infobereich-Symbol, das vor
