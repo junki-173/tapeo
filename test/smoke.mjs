@@ -43,6 +43,7 @@ const launcher = run();
 check(await until(() => existsSync(join(home, 'data', 'applications', 'tapeo-word.desktop'))), 'Launcher legt Starter an');
 const d = existsSync(join(home, 'data', 'applications', 'tapeo-word.desktop')) ? readFileSync(join(home, 'data', 'applications', 'tapeo-word.desktop'), 'utf8') : '';
 check(/--tapeo-app=word --class=tapeo-word/.test(d) && /StartupWMClass=tapeo-word/.test(d) && /Icon=\/.*tapeo-word-\d+\.png/.test(d), 'Starter hat eigene Kennung und eigenes Symbol');
+check(/MimeType=application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document;/.test(d) && / %F$/m.test(d), 'Word-Starter nimmt Office-Dateien an');
 check(readdirSync(join(home, 'data', 'icons', 'hicolor', '256x256', 'apps')).some(f => /^tapeo-word-\d+\.png$/.test(f)), 'Symbol kopiert');
 await wait(1500);
 if (process.env.SHOT) { try { execFileSync('import', ['-window', 'root', process.env.SHOT]); } catch {} }

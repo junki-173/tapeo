@@ -32,7 +32,7 @@ const APPS = [
 const MS_DOMAINS = [
   'microsoft.com', 'microsoftonline.com', 'microsoft365.com', 'cloud.microsoft', 'live.com', 'live.net',
   'office.com', 'office.net', 'office365.com', 'officeapps.live.com', 'sharepoint.com', 'onenote.com',
-  'onedrive.com', 'msauth.net', 'msftauth.net', 'msauthimages.net', 'skype.com', 'static.microsoft',
+  'onedrive.com', '1drv.ms', 'msauth.net', 'msftauth.net', 'msauthimages.net', 'skype.com', 'static.microsoft',
 ];
 
 function load(userFile, env = process.env) {

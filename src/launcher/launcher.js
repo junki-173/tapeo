@@ -15,7 +15,7 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (what === 'emoji' || what === 'clip' || what === 'deskdir') toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
+  if (what === 'emoji' || what === 'clip' || what === 'deskdir' || what === 'office') toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
   try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
@@ -88,6 +88,12 @@ function paint(s) {
   $('auto').closest('.opt').hidden = !s.trayCan;
   $('clip').checked = s.clip; $('clip').disabled = !s.clipInfo.can; $('clipHow').textContent = s.clipInfo.how;
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
+  const of = s.office || {};
+  $('office').checked = !!of.on; $('office').disabled = !of.id;
+  $('officeId').hidden = !!of.builtIn;
+  if (!of.builtIn && document.activeElement !== $('msId')) $('msId').value = of.id || '';
+  $('officeHow').textContent = !of.id ? 'Einmal die Anwendungs-ID der App-Registrierung „Tapeo“ bei Microsoft eintragen, dann ist alles bereit.'
+    : (of.on ? 'Beim ersten Öffnen fragt Microsoft einmal nach deiner Zustimmung. Während das Fenster offen ist, liegt eine Arbeitskopie in OneDrive unter „Tapeo“.' : 'Aus: Office-Dateien öffnen mit dem Programm, das du sonst eingestellt hast.');
   const dd = s.deskdir || {};
   $('fDesk').hidden = !dd.show;
   if (dd.show) { $('deskdir').checked = !!dd.on; $('deskdir').disabled = !dd.on && !dd.can; $('deskSub').textContent = dd.on ? `„${dd.name}“ heißt jetzt Desktop.` : `„${dd.name}“ wird zu „Desktop“ wie unter Windows.`; $('deskHow').textContent = dd.on ? 'Alte Pfade führen über eine unsichtbare Verknüpfung weiter dorthin.' : (dd.can ? 'Alte Pfade gehen weiter; ausschalten stellt alles zurück.' : dd.why); }
@@ -107,7 +113,7 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast('Abgemeldet. Alle Apps sind jetzt abgemeldet.'); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['deskdir', 'deskdir'], ['autoUpd', 'autoUpdate']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast('Symbole werden neu geholt …'); });
@@ -161,3 +167,12 @@ $('uTapeoGo').addEventListener('click', () => window.tapeo.updInstall('tapeo'));
 $('uRestart').addEventListener('click', () => window.tapeo.updRestart());
 $('uPaintGo').addEventListener('click', () => window.tapeo.updInstall('tapaint'));
 $('uPaintDel').addEventListener('click', () => window.tapeo.updRemove('tapaint'));
+
+// Anwendungs-ID speichern (Office-Dateien per Doppelklick).
+async function saveMsId() {
+  $('msSave').disabled = true; toast('Wird eingerichtet …', 'busy');
+  try { res(await window.tapeo.msclient($('msId').value)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
+  $('msSave').disabled = false; $('msId').blur();
+}
+$('msSave').addEventListener('click', saveMsId);
+$('msId').addEventListener('keydown', e => { if (e.key === 'Enter') saveMsId(); });

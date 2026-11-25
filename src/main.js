@@ -175,6 +175,15 @@ async function runApp() {
   Menu.setApplicationMenu(null);
   const inside = catalog.insideFor(ME);
   const open = () => webWindow(urlOf(ME), ME.name, iconOf(ME.id), inside, ME.urlMsa);
+  // Mit Dateien (Doppelklick im Dateimanager): nur diese öffnen, keine Startseite.
+  if (FILES.length) {
+    if (ME.sync) await setupShared(() => {});
+    downloads();
+    FILES.forEach(openLocal);
+    app.on('second-instance', (_e, argv) => { const f = filesIn(argv); if (f.length) f.forEach(openLocal); else open(); });
+    app.on('window-all-closed', () => quitWhenSynced());
+    return;
+  }
   // Fenster sofort zeigen, die Seite erst laden, wenn die Anmeldung übernommen ist.
   const first = webWindow(null, ME.name, iconOf(ME.id), inside, ME.urlMsa);
   if (ME.sync) await setupShared(reset => { if (reset) BrowserWindow.getAllWindows().forEach(w => w.webContents.loadURL(urlOf(ME))); });
@@ -196,9 +205,64 @@ async function runApp() {
     };
     first.webContents.on('did-finish-load', () => setTimeout(tryIcon, 1500));
   }
-  // Zweiter Start derselben App: weiteres Fenster (z. B. zweites Dokument).
-  app.on('second-instance', open);
-  app.on('window-all-closed', () => app.quit());
+  // Zweiter Start derselben App: weiteres Fenster, oder die übergebene Datei öffnen.
+  app.on('second-instance', (_e, argv) => { const f = filesIn(argv); if (f.length) f.forEach(openLocal); else open(); });
+  app.on('window-all-closed', () => quitWhenSynced());
+}
+
+// ---------- Lokale Office-Dateien (Doppelklick im Dateimanager, onedrive.js) ----------
+const od = require('./onedrive');
+const filesIn = argv => argv.slice(1).filter(a => !a.startsWith('-') && od.typeOf(a) && (() => { try { return fs.statSync(a).isFile(); } catch { return false; } })());
+const FILES = ME ? filesIn(process.argv) : [];
+const opened = new Map(); // Pfad → { win, sess }
+const finishing = new Set();
+let odTokens = null, odGraph = null;
+function quitWhenSynced() {
+  if (BrowserWindow.getAllWindows().length) return;
+  if (!finishing.size) return app.quit();
+  Promise.allSettled([...finishing]).then(() => { if (!BrowserWindow.getAllWindows().length) app.quit(); });
+}
+function odNotify(title, body, file) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: iconOf(ME.id) });
+  if (file) n.on('click', () => shell.showItemInFolder(file));
+  n.show();
+}
+const infoPage = (title, text) => 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{font:15px system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:#333;background:#f5f5f5}div{max-width:460px;text-align:center;line-height:1.5}b{display:block;font-size:18px;margin-bottom:8px}</style><div><b>${title}</b>${text}</div>`);
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+async function openLocal(file) {
+  file = path.resolve(file);
+  const had = opened.get(file);
+  if (had && !had.win.isDestroyed()) { if (had.win.isMinimized()) had.win.restore(); had.win.focus(); return; }
+  if (!od.clientId(BASE)) {
+    const { dialog } = require('electron');
+    const r = await dialog.showMessageBox({ type: 'info', title: 'Tapeo', message: 'Office-Dateien per Doppelklick sind noch nicht eingerichtet.',
+      detail: 'Im Tapeo-Fenster unter „Wie gewohnt“ → „Office-Dateien per Doppelklick“ die Anwendungs-ID eintragen.', buttons: ['Tapeo öffnen', 'Schließen'], defaultId: 0 });
+    if (r.response === 0) { const [exe, ...pre] = integrate.command(); spawn(exe, pre, { detached: true, stdio: 'ignore' }).unref(); }
+    return quitWhenSynced();
+  }
+  odTokens = odTokens || new od.Tokens(BASE); odGraph = odGraph || new od.Graph(odTokens);
+  const inside = catalog.insideFor(ME);
+  const win = webWindow(null, ME.name, iconOf(ME.id), inside, null);
+  const name = path.basename(file);
+  win.loadURL(infoPage(name, 'Wird für ' + escH(ME.name) + ' vorbereitet …'));
+  const sess = new od.Session({ file, graph: odGraph, base: BASE, notify: odNotify });
+  opened.set(file, { win, sess });
+  win.on('closed', () => {
+    if (opened.get(file) && opened.get(file).win === win) opened.delete(file);
+    const p = sess.finish().catch(e => log('OneDrive: Abschluss', e.message)).finally(() => { finishing.delete(p); quitWhenSynced(); });
+    finishing.add(p);
+  });
+  try {
+    const url = await sess.start();
+    if (!win.isDestroyed()) win.loadURL(url);
+  } catch (e) {
+    log('OneDrive: Öffnen fehlgeschlagen', e.code || '', e.message);
+    sess.closed = true;
+    if (win.isDestroyed()) return;
+    if (e.code === 'cancel') return win.close();
+    win.loadURL(infoPage('Ließ sich nicht öffnen', escH(name) + '<br><br>' + escH(e.message) + '<br><br>Die Datei auf deinem Rechner ist unverändert.'));
+  }
 }
 
 // ---------- Launcher ----------
@@ -239,6 +303,7 @@ async function runLauncher() {
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     account: shared.signedIn() ? accountView() : null,
+    office: (() => { let on = false; try { on = require('./mimedefault').active(); } catch {} return { on, id: od.clientId(BASE) || '', builtIn: od.builtIn() }; })(),
   });
   const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
   // Konto: Name, Adresse, Bild (account.js) und seit wann angemeldet (cfg.loginAt, gesetzt bei der Anmeldung
@@ -379,6 +444,11 @@ async function runLauncher() {
   };
   ipcMain.handle('integrate', async (_e, what, on) => {
     // Antwortet mit einer kurzen Rückmeldung für den Launcher ("Läuft", "Aus", oder warum es nicht ging).
+    if (what === 'office') {
+      if (on && !od.clientId(BASE)) { send(); return { ok: false, msg: 'Erst die Anwendungs-ID von Microsoft eintragen.' }; }
+      let r; try { integ(); r = on ? require('./mimedefault').on(BASE) : require('./mimedefault').off(BASE); } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
+      send(); return r;
+    }
     if (what === 'deskdir') {
       let r; try { r = on ? deskdir.on(BASE) : deskdir.off(BASE); } catch (e) { log('Desktop-Ordner:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
       log('Desktop-Ordner', on ? 'an' : 'aus', JSON.stringify(r));
@@ -414,6 +484,17 @@ async function runLauncher() {
       autostart: on ? 'tapeo startet beim Anmelden im Hintergrund.' : 'Kein Start mehr beim Anmelden.',
       original: on ? 'Original-Symbole werden geholt …' : 'Tapsi-Symbole sind zurück.',
     }[what] };
+  });
+  // Anwendungs-ID (Client) der eigenen App-Registrierung bei Microsoft, solange keine fest eingebaut ist.
+  ipcMain.handle('msclient', async (_e, id) => {
+    id = String(id || '').trim();
+    if (id && !od.GUID.test(id)) return { ok: false, msg: 'Das sieht nicht wie eine Anwendungs-ID aus (Form 1a2b3c4d-…-…).' };
+    cfg.msClientId = id || undefined; save();
+    try { fs.unlinkSync(path.join(BASE, 'onedrive.bin')); } catch {}
+    if (!id) { try { require('./mimedefault').off(BASE); } catch {} send(); return { ok: true, msg: 'Anwendungs-ID entfernt.' }; }
+    integ();
+    let r; try { r = require('./mimedefault').on(BASE); } catch (e) { r = { ok: false, msg: 'Gespeichert, aber Verknüpfen ging nicht: ' + e.message }; }
+    send(); return r.ok ? { ok: true, msg: 'Gespeichert. Doppelklick auf eine Word-, Excel- oder PowerPoint-Datei öffnet sie jetzt in tapeo.' } : r;
   });
   // Programme und Updates.
   ipcMain.handle('upd-check', () => upd.check(cfg.autoUpdate));

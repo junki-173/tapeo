@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
-const { clipboard } = require('electron');
+const clip = require('./clip');
 const desk = require('./desktop');
 const { Bus, V } = require('./dbus');
 const { log } = require('./log');
@@ -74,20 +74,20 @@ async function portal(base, keys) {
 // Electron 45: Lesen der Zwischenablage ist asynchron, darum überall await.
 // Electron 45 hat nur noch readText/writeText/has/read/write (asynchron); availableFormats/readImage gibt es nicht
 // mehr. Daran scheiterte das Einfügen bisher still (Seb, 23.11.2026). Gemerkt und zurückgelegt wird darum Text.
-async function snapshot() { try { return { text: await clipboard.readText() }; } catch { return { text: '' }; } }
+async function snapshot() { return { text: await clip.read() }; }
 async function borrow(text, known) {
   const prev = known || await snapshot();
-  await clipboard.writeText(text);
+  if (await clip.read() !== text) await clip.write(text);
   return async () => {
     await wait(700);
-    if (await clipboard.readText() !== text) return; // inzwischen selbst etwas kopiert
-    if (prev && prev.text) await clipboard.writeText(prev.text);
+    if (await clip.read() !== text) return; // inzwischen selbst etwas kopiert
+    if (prev && prev.text) await clip.write(prev.text);
   };
 }
 
 // Liefert, wie eingefügt wurde: 'type', 'paste' oder 'clipboard' (nur kopiert).
 async function insert(text, base, { terminal = false, prev = null } = {}) {
-  if (process.env.TAPEO_TEST_INJECT === 'clipboard') { await clipboard.writeText(text); return 'clipboard'; }
+  if (process.env.TAPEO_TEST_INJECT === 'clipboard') { await clip.write(text); return 'clipboard'; }
   if (!desk.wayland() && desk.has('xdotool') && await tryRun('xdotool', ['type', '--clearmodifiers', '--', text])) return 'type';
   if (desk.wayland() && desk.has('wtype') && await tryRun('wtype', ['--', text])) return 'type';
   const give = await borrow(text, prev);
@@ -98,7 +98,7 @@ async function insert(text, base, { terminal = false, prev = null } = {}) {
     return 'paste';
   } catch (e) {
     log('Emoji einfügen über das Portal:', e.message);
-    await clipboard.writeText(text);
+    await clip.write(text);
     return 'clipboard';
   }
 }

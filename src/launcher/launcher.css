@@ -100,4 +100,5 @@ input.sw.busy { background:#d9a63a; }
 .ftx { display:grid; gap:1px; min-width:0; } .ftx b { font-size:14.5px; } .ftx span { color:var(--mut); font-size:12.5px; line-height:1.35; }
 .fhow { grid-column:1 / -1; color:var(--mut); font-size:12px; line-height:1.35; padding-top:2px; align-self:start; }
 .fhow:empty { display:none; }
+.fc-office { --c:#4a6fd9; } .fid { grid-column:1 / -1; display:flex; gap:6px; } .fid input { flex:1; min-width:0; font:inherit; font-size:12.5px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg, transparent); color:inherit; }
 .fc-clip { --c:#2f9e8f; } .fc-emoji { --c:#f0a830; } .fc-desk { --c:#3b7be0; }

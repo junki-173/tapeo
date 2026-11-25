@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { clipboard } = require('electron');
+const clip = require('./clip');
 const { Bus } = require('./dbus');
 const { log } = require('./log');
 
@@ -41,6 +41,9 @@ call Paste
   return f;
 }
 
+// Die Plasma-Auswahl schließen (das Skript läuft danach weiter und meldet „Paste“, das dann nichts mehr tut).
+const closePicker = () => new Promise(ok => require('node:child_process').execFile('pkill', ['-x', 'plasma-emojier'], { timeout: 2000 }, () => ok()));
+
 let served = null;
 async function serve(base) {
   if (served) return served;
@@ -49,7 +52,28 @@ async function serve(base) {
     const bus = await Bus.connect();
     const [r] = await bus.requestName(NAME);
     if (r !== 1 && r !== 4) { log('Emoji: D-Bus-Name belegt (' + r + ')'); bus.close(); served = null; return false; }
-    let before = null, busy = false;
+    let before = null, busy = false, round = 0;
+    // Die Plasma-Auswahl bleibt nach dem Klick offen (sie meldet nur „kopiert“), das Skript sagt „Paste“ also erst,
+    // wenn man sie selbst schließt (Seb, 25.11.2026). Darum beobachtet tapeo die Zwischenablage, solange sie offen
+    // ist: kommt ein neues Emoji, schließt tapeo die Auswahl, das vorige Fenster bekommt den Fokus zurück, und
+    // tapeo fügt ein.
+    const watch = async r => {
+      const t0 = Date.now();
+      while (r === round && Date.now() - t0 < 180000) {
+        await new Promise(ok => setTimeout(ok, 150));
+        if (r !== round || busy || !before) return;
+        const now = await clip.read();
+        if (!isEmoji(now) || now === before.text) continue;
+        busy = true; round++;
+        try {
+          await closePicker();
+          await new Promise(ok => setTimeout(ok, 300));
+          const how = await inject.insert(now, base, { prev: before });
+          log('Emoji eingefügt über', how);
+        } finally { busy = false; before = null; }
+        return;
+      }
+    };
     bus.on('call', async m => {
       try {
         if (m.iface === 'org.freedesktop.DBus.Introspectable' && m.member === 'Introspect') return bus.reply(m, 's', [XML]);
@@ -58,14 +82,19 @@ async function serve(base) {
         if (m.member === 'Begin') {
           before = await inject.snapshot();
           log('Emoji: Auswahl geöffnet');
-          return bus.reply(m, '', []);
+          bus.reply(m, '', []);
+          watch(++round);
+          return;
         }
         if (m.member === 'Paste') {
           bus.reply(m, '', []);
-          if (busy) return; busy = true;
+          // Die Auswahl wurde ohne Wahl geschlossen, oder das Beobachten hat schon eingefügt.
+          if (busy || !before) return; busy = true; round++;
           try {
-            const now = (await clipboard.readText()) || '';
-            if (!isEmoji(now) || (before && before.text === now)) { log('Emoji: nichts Neues gewählt'); return; }
+            // Die Plasma-Auswahl legt das Emoji kurz nach dem Schließen in die Zwischenablage: bis zu 1 s darauf warten.
+            let now = '';
+            for (let i = 0; i < 10; i++) { now = await clip.read(); if (isEmoji(now) && !(before && before.text === now)) break; await new Promise(r => setTimeout(r, 100)); }
+            if (!isEmoji(now) || (before && before.text === now)) { log('Emoji: nichts Neues gewählt (Zwischenablage über ' + clip.way() + ': ' + JSON.stringify(now.slice(0, 20)) + ')'); return; }
             const how = await inject.insert(now, base, { prev: before });
             log('Emoji eingefügt über', how);
           } finally { busy = false; before = null; }

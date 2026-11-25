@@ -38,8 +38,8 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
   const desk = desktopDir();
   fs.mkdirSync(appDir, { recursive: true }); fs.mkdirSync(icoDir, { recursive: true });
   const cmd = command().map(q).join(' ');
-  const text = (name, extra, icon, wm, cat, hide) => ['[Desktop Entry]', 'Type=Application', `Name=${name}`, `Exec=${cmd}${extra}`,
-    `Icon=${icon}`, `StartupWMClass=${wm}`, 'Terminal=false', `Categories=${cat};`, ...(hide ? ['NoDisplay=true'] : []), ''].join('\n');
+  const text = (name, extra, icon, wm, cat, hide, mimes = []) => ['[Desktop Entry]', 'Type=Application', `Name=${name}`, `Exec=${cmd}${extra}`,
+    `Icon=${icon}`, `StartupWMClass=${wm}`, 'Terminal=false', `Categories=${cat};`, ...(mimes.length ? [`MimeType=${mimes.join(';')};`] : []), ...(hide ? ['NoDisplay=true'] : []), ''].join('\n');
   // Symbol unter einem Namen mit Zeitstempel ablegen und mit vollem Pfad eintragen: ändert sich
   // das Symbol, ändert sich der Pfad, und die Arbeitsfläche zeigt es sofort statt aus ihrem Zwischenspeicher.
   const icon = (n, src) => {
@@ -53,8 +53,8 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
   const write = (f, t, mode) => { let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch {} if (old === t) return false; fs.writeFileSync(f, t, mode ? { mode } : undefined); if (mode) fs.chmodSync(f, mode); changed = true; return true; };
   // own: { exec, wm, hide } für Apps, die als eigenes Programm installiert sind (tapaint): Starter ruft das Programm
   // direkt auf und erscheint nicht zusätzlich im Startmenü (das Programm legt dort seinen eigenen an).
-  const put = (n, name, extra, cat, ico, own) => {
-    const t = hide => own ? text(name, '', ico, own.wm, cat, hide).replace(/^Exec=.*$/m, 'Exec=' + q(own.exec)) : text(name, extra, ico, n, cat, hide);
+  const put = (n, name, extra, cat, ico, own, mimes) => {
+    const t = hide => own ? text(name, '', ico, own.wm, cat, hide).replace(/^Exec=.*$/m, 'Exec=' + q(own.exec)) : text(name, extra, ico, n, cat, hide, mimes);
     write(path.join(appDir, n + '.desktop'), t(!menu || !!(own && own.hide)));
     const f = path.join(desk, n + '.desktop');
     if (onDesk.has(n.replace(/^tapeo-/, '')) && n !== 'tapeo') { fs.mkdirSync(desk, { recursive: true }); if (write(f, t(false), 0o755) && !process.env.TAPEO_TEST_DATA) trust(f); }
@@ -73,10 +73,13 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
   else { try { fs.unlinkSync(auto); } catch {} }
   for (const a of apps) {
     const src = pick(a.id) || path.join(ICONS, 'web.png');
-    put(`tapeo-${a.id}`, a.name, ` --tapeo-app=${a.id} --class=tapeo-${a.id}`, a.id === 'tapaint' ? 'Graphics' : 'Office', icon(`tapeo-${a.id}`, src), a.own);
+    // Word, Excel, PowerPoint öffnen auch lokale Dateien (onedrive.js): Dateitypen im Starter, Dateien als %F.
+    const mimes = require('./onedrive').mimesFor(a.id);
+    put(`tapeo-${a.id}`, a.name, ` --tapeo-app=${a.id} --class=tapeo-${a.id}` + (mimes.length ? ' %F' : ''), a.id === 'tapaint' ? 'Graphics' : 'Office', icon(`tapeo-${a.id}`, src), a.own, mimes);
   }
   // KDE liest Starter über einen eigenen Index; nach Änderungen neu aufbauen lassen (fehlt das Programm, egal).
   if (changed && !process.env.TAPEO_TEST_DATA) {
+    try { execFile('update-desktop-database', [appDir], { timeout: 15000 }, () => {}).on('error', () => {}); } catch {}
     for (const k of ['kbuildsycoca6', 'kbuildsycoca5']) { try { execFile(k, [], { timeout: 15000 }, () => {}).on('error', () => {}); } catch {} }
   }
 }
