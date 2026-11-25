@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "icons": "node tools/make-icons.mjs",
-    "test": "node test/smoke.mjs && node test/update.mjs && node test/onedrive.mjs && ELECTRON_RUN_AS_NODE=1 electron test/mime.js && ELECTRON_RUN_AS_NODE=1 electron test/fileicons.js && dbus-run-session -- node test/emojihost.js && dbus-run-session -- node test/kdenotify.js",
+    "test": "node test/smoke.mjs && node test/update.mjs && node test/onedrive.mjs && ELECTRON_RUN_AS_NODE=1 electron test/mime.js && ELECTRON_RUN_AS_NODE=1 electron test/fileicons.js && dbus-run-session -- node test/emojihost.js && dbus-run-session -- node test/kdenotify.js && dbus-run-session -- node test/scope.js",
     "dist": "electron-builder --linux AppImage --publish never"
   },
   "devDependencies": {

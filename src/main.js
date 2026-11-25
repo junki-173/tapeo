@@ -3,7 +3,7 @@
 //   tapeo --tapeo-app=<id>     → Fenster einer App als eigener Prozess
 // Eigener Prozess je App, weil Taskleisten (vor allem unter Wayland) das Symbol
 // an der Kennung des Prozesses festmachen. Den gemeinsamen Login regelt cookies.js.
-const { app, BrowserWindow, Menu, Tray, ipcMain, shell, session, Notification, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, shell, session, Notification, nativeImage, dialog, webContents } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -64,21 +64,46 @@ const LOGIN_HOSTS = /(^|\.)(login\.microsoftonline\.com|login\.live\.com|login\.
 // Downloads ("Kopie herunterladen", "Speichern unter"): tapeo fragt, wohin (Seb, 25.11.2026: alles landete
 // ungefragt im Download-Ordner). Vorgeschlagen wird der Ordner der lokalen Datei, die im Fenster offen ist,
 // sonst der Ordner, in den zuletzt gespeichert wurde, sonst Downloads.
+// Office lädt über ein eigenes kurzes Fenster herunter, das sich gleich wieder schließt; hing der Speichern-Dialog
+// an diesem Fenster, verschwand er mit ihm und der Download war weg (Seb, 26.11.2026: kein Dialog, keine Datei).
+// Darum fragt tapeo selbst, über dem Dokument-Fenster, und schließt das Hilfsfenster danach.
 const lastDirFile = () => path.join(BASE, 'save-dir');
-const saveDirFor = wc => {
-  try { const w = BrowserWindow.fromWebContents(wc); const f = w && w.tapeoFile; if (f && fs.existsSync(path.dirname(f))) return path.dirname(f); } catch {}
+const winOf = wc => { try { const w = wc && BrowserWindow.fromWebContents(wc); return w && !w.isDestroyed() ? w : null; } catch { return null; } };
+// Das Fenster, aus dem der Download kam: bei einem Hilfsfenster das, das es geöffnet hat.
+function homeOf(wc) {
+  try { const op = wc.opener; const owc = op && webContents.fromFrame(op); const w = winOf(owc); if (w) return w; } catch {}
+  const own = winOf(wc);
+  if (own && own.tapeoOpener && !own.tapeoOpener.isDestroyed()) return own.tapeoOpener;
+  return own || BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows().find(w => w.isVisible()) || null;
+}
+const saveDirFor = w => {
+  try { const f = w && w.tapeoFile; if (f && fs.existsSync(path.dirname(f))) return path.dirname(f); } catch {}
   try { const d = fs.readFileSync(lastDirFile(), 'utf8').trim(); if (d && fs.existsSync(d)) return d; } catch {}
   return app.getPath('downloads');
 };
 function downloads() {
-  session.defaultSession.on('will-download', (_e, item, wc) => {
+  session.defaultSession.on('will-download', (e, item, wc) => {
     const name = item.getFilename() || 'download';
-    if (process.env.TAPEO_TEST_SAVE) item.setSavePath(path.join(process.env.TAPEO_TEST_SAVE, name));
-    else item.setSaveDialogOptions({ title: 'Speichern unter', defaultPath: path.join(saveDirFor(wc), name), buttonLabel: 'Speichern' });
+    const src = winOf(wc), home = homeOf(wc);
+    let target;
+    if (process.env.TAPEO_TEST_SAVE) target = process.env.TAPEO_TEST_SAVE === 'cancel' ? undefined : path.join(process.env.TAPEO_TEST_SAVE, name);
+    else {
+      const parent = home && home.isVisible() ? home : undefined;
+      if (parent) parent.focus();
+      target = dialog.showSaveDialogSync(parent, { title: 'Speichern unter', defaultPath: path.join(saveDirFor(home), name), buttonLabel: 'Speichern',
+        properties: ['createDirectory', 'showOverwriteConfirmation'] });
+    }
+    // Hilfsfenster, das nur für den Download aufging (nichts darin geladen): zu.
+    if (src && src !== home) {
+      let u = ''; try { u = wc.getURL(); } catch {}
+      if (!u || u === 'about:blank' || u === item.getURL()) setTimeout(() => { if (!src.isDestroyed()) src.destroy(); }, 100);
+    }
+    if (!target) { log('Download abgebrochen', name); e.preventDefault(); return; }
+    item.setSavePath(target);
     item.once('done', (_e2, state) => {
       const file = item.getSavePath();
       log('Download', state, file);
-      if (state !== 'completed') return; // abgebrochen: keine Meldung
+      if (state !== 'completed') return;
       try { fs.writeFileSync(lastDirFile(), path.dirname(file)); } catch {}
       if (!Notification.isSupported()) return;
       const n = new Notification({ title: 'Gespeichert', body: file.replace(require('node:os').homedir(), '~'), icon: iconOf(ME ? ME.id : 'tapeo'), silent: true });
@@ -138,13 +163,25 @@ function webWindow(url, title, icon, inside, msaUrl) {
   wc.on('render-process-gone', (_e, d) => log('Seitenprozess beendet:', d.reason));
   // Der Fenstertitel bleibt der App-Name mit dem Dokumenttitel dahinter.
   win.on('page-title-updated', (e, t) => { e.preventDefault(); win.setTitle(t && t !== title ? `${t} – ${title}` : title); });
+  // Fenster, die die Seite selbst öffnet, erst zeigen, wenn etwas darin steht: Office öffnet zum Herunterladen ein
+  // Fenster, das nie etwas zeigt (Seb, 26.11.2026: „kurz ein leeres OneDrive-Fenster“).
   wc.setWindowOpenHandler(({ url: u }) => {
-    if (inside(u)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, title } };
+    if (inside(u) || u === 'about:blank' || !u) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, title, show: false } };
     if (/^https?:/.test(u)) shell.openExternal(u);
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, u) => { if (!inside(u)) { e.preventDefault(); if (/^https?:/.test(u)) shell.openExternal(u); } });
-  wc.on('did-create-window', w => w.webContents.setUserAgent(cleanUA(w.webContents.getUserAgent())));
+  wc.on('did-create-window', w => {
+    w.tapeoOpener = win;
+    w.webContents.setUserAgent(cleanUA(w.webContents.getUserAgent()));
+    w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); });
+    // Nie unsichtbar liegen bleiben: nach 8 s zeigen, wenn eine Seite drin ist, sonst schließen.
+    setTimeout(() => {
+      if (w.isDestroyed() || w.isVisible()) return;
+      let u = ''; try { u = w.webContents.getURL(); } catch {}
+      if (!u || u === 'about:blank') w.destroy(); else w.show();
+    }, 8000);
+  });
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown') return;
     if (i.key === 'F5' || (i.control && i.key.toLowerCase() === 'r')) { wc.reload(); e.preventDefault(); }
@@ -189,6 +226,8 @@ async function runApp() {
   if (!app.requestSingleInstanceLock()) return app.quit();
   await app.whenReady();
   Menu.setApplicationMenu(null);
+  // Eigene systemd-Einheit, damit die Taskleiste das Symbol der App zeigt und nicht das von tapeo (scope.js).
+  if (!process.env.TAPEO_TEST_HOME) await Promise.race([require('./scope').own(ME.id).then(r => log('Einheit:', r), e => log('Einheit:', e.message)), new Promise(ok => setTimeout(ok, 1500))]);
   const inside = catalog.insideFor(ME);
   const open = () => webWindow(urlOf(ME), ME.name, iconOf(ME.id), inside, ME.urlMsa);
   // Mit Dateien (Doppelklick im Dateimanager): nur diese öffnen, keine Startseite.
@@ -263,9 +302,14 @@ async function openLocal(file) {
   win.tapeoFile = file;
   const name = path.basename(file);
   win.loadURL(infoPage(name, 'Wird für ' + escH(ME.name) + ' vorbereitet …'));
+  let started = false;
   odTokens.parent = win;
-  odTokens.onLogin = () => { if (!win.isDestroyed()) win.loadURL(infoPage(name, 'Einmal bei Microsoft zustimmen: im Fenster „Tapeo – mit OneDrive verbinden“.<br>Danach öffnet sich die Datei hier.')); };
+  // Nur solange die Datei noch vorbereitet wird; später ersetzt ein Hinweis nie das offene Dokument.
+  odTokens.onLogin = () => { if (!started && !win.isDestroyed()) win.loadURL(infoPage(name, 'Einmal bei Microsoft zustimmen: im Fenster „Tapeo – mit OneDrive verbinden“.<br>Danach öffnet sich die Datei hier.')); };
   const sess = new od.Session({ file, graph: odGraph, base: BASE, notify: odNotify });
+  // Anmeldung unterwegs abgelaufen: einmal Bescheid geben, neu anmelden, sobald das Fenster wieder vorn ist.
+  sess.onAuthLost = () => odNotify(`${ME.name}: bei Microsoft neu anmelden`, `Änderungen an ${name} kommen gerade nicht auf deinen Rechner. Zurück im Fenster fragt Microsoft einmal nach.`);
+  win.on('focus', () => { if (sess.authLost && !sess.closed) { odTokens.parent = win; sess.relogin(); } });
   opened.set(file, { win, sess });
   win.on('closed', () => {
     if (opened.get(file) && opened.get(file).win === win) opened.delete(file);
@@ -274,6 +318,7 @@ async function openLocal(file) {
   });
   try {
     const url = await sess.start();
+    started = true;
     if (!win.isDestroyed()) win.loadURL(url);
   } catch (e) {
     log('OneDrive: Öffnen fehlgeschlagen', e.code || '', e.message);

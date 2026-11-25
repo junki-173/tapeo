@@ -67,24 +67,31 @@ const builtIn = () => GUID.test(CLIENT_ID);
 
 // ---------- Token ----------
 const b64u = b => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// Anmeldefenster nie kurz hintereinander: kam eben erst eins und das Token ist trotzdem nicht nutzbar, stimmt etwas
+// anderes nicht. Dann lieber eine Meldung als eine Schleife (Seb, 26.11.2026: „Möchten Sie sich bei Tapeo anmelden?“
+// kam nach „Weiter“ immer wieder).
+const LOGIN_GAP = +(process.env.TAPEO_TEST_LOGIN_GAP || 60000);
+const loginErr = (msg, code) => Object.assign(new Error(msg), { code });
 class Tokens {
-  constructor(base) { this.file = path.join(base, 'onedrive.bin'); this.base = base; this.t = null; this.busy = null; }
-  load() {
-    if (this.t) return this.t;
-    try {
-      const raw = fs.readFileSync(this.file);
-      const txt = raw[0] === 0x7b ? raw.toString('utf8') : safeStorage.decryptString(raw);
-      this.t = JSON.parse(txt);
-    } catch { this.t = null; }
-    return this.t;
+  constructor(base) { this.file = path.join(base, 'onedrive.bin'); this.base = base; this.t = null; this.busy = null; this.lastLogin = 0; this.warned = false; }
+  // Token aus der Datei (gemeinsam für Word, Excel, PowerPoint). null, wenn keine da ist oder sie sich hier nicht lesen lässt.
+  read() {
+    let raw; try { raw = fs.readFileSync(this.file); } catch { return null; }
+    try { return JSON.parse(raw[0] === 0x7b ? raw.toString('utf8') : safeStorage.decryptString(raw)); }
+    catch (e) {
+      if (!this.warned) { this.warned = true; let be = ''; try { be = safeStorage.getSelectedStorageBackend(); } catch {} log('OneDrive: Token-Datei nicht lesbar', be, e.message); }
+      return null;
+    }
   }
+  load() { if (!this.t) this.t = this.read(); return this.t; }
   save(t) {
     this.t = t;
     const txt = JSON.stringify(t);
     let data = Buffer.from(txt);
     try { if (!process.env.TAPEO_PLAIN && safeStorage.isEncryptionAvailable()) data = safeStorage.encryptString(txt); } catch {}
-    const tmp = this.file + '.' + process.pid;
-    fs.writeFileSync(tmp, data, { mode: 0o600 }); fs.renameSync(tmp, this.file);
+    // Klappt das Schreiben nicht, gilt das Token trotzdem, solange dieses Programm läuft.
+    try { const tmp = this.file + '.' + process.pid; fs.writeFileSync(tmp, data, { mode: 0o600 }); fs.renameSync(tmp, this.file); }
+    catch (e) { log('OneDrive: Token nicht gespeichert', e.message); }
   }
   clear() { this.t = null; try { fs.unlinkSync(this.file); } catch {} }
   async post(body) {
@@ -93,26 +100,42 @@ class Tokens {
       body: new URLSearchParams({ client_id: id, scope: SCOPE, ...body }).toString() });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.access_token) { const e = new Error(j.error_description || j.error || 'Token: HTTP ' + r.status); e.code = j.error; throw e; }
-    this.save({ access: j.access_token, refresh: j.refresh_token || (this.t && this.t.refresh), exp: Date.now() + (j.expires_in - 120) * 1000, client: id });
+    this.save({ access: j.access_token, refresh: j.refresh_token || (this.t && this.t.refresh), exp: Date.now() + Math.max(60, (j.expires_in || 3600) - 120) * 1000, client: id });
     return this.t.access;
   }
-  // Gültiges Zugangstoken; nur wenn nötig das Anmeldefenster.
-  async get(interactive = true) {
+  // Gilt das Zugangstoken als abgelaufen (Graph sagte 401)?
+  // Das Token merken, damit es auch aus der Datei nicht wieder als gültig gilt.
+  expire() { if (this.t) { this.bad = this.t.access; this.save({ ...this.t, exp: 0 }); } }
+  // Gültiges Zugangstoken. Das Anmeldefenster nur mit interactive (Datei öffnen, nach einer Rückfrage), nie aus dem
+  // Abgleich im Hintergrund heraus.
+  async get(interactive = false) {
+    if (this.busy) {
+      // Läuft gerade ein stiller Versuch und hier darf gefragt werden: danach selbst fragen.
+      if (!interactive) return this.busy;
+      try { return await this.busy; } catch {}
+    }
     const parent = this.parent && !this.parent.isDestroyed() ? this.parent : null;
-    if (this.busy) return this.busy;
     this.busy = (async () => {
-      // Eine andere App (Word/Excel) hat vielleicht schon erneuert: frisch lesen.
-      this.t = null; const t = this.load();
       const id = clientId(this.base);
-      if (t && t.client !== id) this.clear();
-      else if (t && t.access && t.exp > Date.now()) return t.access;
-      if (this.t && this.t.refresh) {
-        try { return await this.post({ grant_type: 'refresh_token', refresh_token: this.t.refresh }); }
-        catch (e) { log('OneDrive: Erneuern fehlgeschlagen:', e.message); }
+      const mem = this.t && this.t.client === id ? this.t : null;
+      const ok = x => x && x.access && x.exp > Date.now() && x.access !== this.bad;
+      if (ok(mem)) return mem.access;
+      // Abgelaufen oder keins: vielleicht hat eine andere App (Word/Excel) schon erneuert, also die Datei lesen.
+      // Ist sie hier nicht lesbar oder älter, gilt das eigene (Seb, 26.11.2026: sonst neue Anmeldung bei jedem Abgleich).
+      let t = this.read();
+      if (t && t.client !== id) { log('OneDrive: Token für andere Anwendungs-ID, verworfen'); this.clear(); t = null; }
+      if (!t || (mem && (mem.exp || 0) > (t.exp || 0))) t = mem;
+      this.t = t;
+      if (ok(t)) return t.access;
+      if (t && t.refresh) {
+        try { return await this.post({ grant_type: 'refresh_token', refresh_token: t.refresh }); }
+        catch (e) { log('OneDrive: Erneuern fehlgeschlagen:', e.code || '', e.message); }
       }
-      if (!interactive) throw new Error('nicht angemeldet');
+      if (!interactive) throw loginErr('Bei Microsoft neu anmelden', 'login');
+      if (Date.now() - this.lastLogin < LOGIN_GAP) { log('OneDrive: Anmeldung eben erst erfolgt, kein zweites Fenster'); throw loginErr('Die Anmeldung bei Microsoft hat gerade nicht geklappt. Bitte gleich noch einmal versuchen.', 'login_loop'); }
       if (this.onLogin) this.onLogin();
-      return this.login(parent);
+      log('OneDrive: Anmeldefenster');
+      try { return await this.login(parent); } finally { this.lastLogin = Date.now(); }
     })().finally(() => { this.busy = null; });
     return this.busy;
   }
@@ -154,12 +177,13 @@ class Tokens {
 // ---------- Graph ----------
 class Graph {
   constructor(tokens) { this.tokens = tokens; }
-  async req(method, u, { body, headers = {}, raw = false, auth = true } = {}) {
+  // ask: darf dafür das Anmeldefenster kommen (nur beim Öffnen einer Datei)?
+  async req(method, u, { body, headers = {}, raw = false, auth = true, ask = false } = {}) {
     for (let i = 0; i < 2; i++) {
       const h = { ...headers };
-      if (auth) h.authorization = 'Bearer ' + await this.tokens.get();
+      if (auth) h.authorization = 'Bearer ' + await this.tokens.get(ask);
       const r = await net.fetch(u.startsWith('http') ? u : GRAPH + u, { method, headers: h, body });
-      if (r.status === 401 && auth && i === 0) { const t = this.tokens.load(); if (t) { t.exp = 0; this.tokens.save(t); } continue; }
+      if (r.status === 401 && auth && i === 0) { this.tokens.expire(); continue; }
       if (raw) return r;
       if (r.status === 204) return null;
       const j = await r.json().catch(() => null);
@@ -169,12 +193,12 @@ class Graph {
   }
   pathUrl(p) { return '/me/drive/root:/' + p.split('/').map(encodeURIComponent).join('/'); }
   // Hochladen; bis 4 MB in einem Stück, sonst über eine Upload-Sitzung in Teilen.
-  async upload(remote, file) {
+  async upload(remote, file, ask = false) {
     const buf = fs.readFileSync(file);
     if (buf.length <= 4 * 1024 * 1024) {
-      return this.req('PUT', this.pathUrl(remote) + ':/content?@microsoft.graph.conflictBehavior=replace', { body: buf, headers: { 'content-type': 'application/octet-stream' } });
+      return this.req('PUT', this.pathUrl(remote) + ':/content?@microsoft.graph.conflictBehavior=replace', { body: buf, headers: { 'content-type': 'application/octet-stream' }, ask });
     }
-    const s = await this.req('POST', this.pathUrl(remote) + ':/createUploadSession', { body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace' } }), headers: { 'content-type': 'application/json' } });
+    const s = await this.req('POST', this.pathUrl(remote) + ':/createUploadSession', { body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace' } }), headers: { 'content-type': 'application/json' }, ask });
     const CH = 320 * 1024 * 20; // Vielfaches von 320 KiB
     let res = null;
     for (let o = 0; o < buf.length; o += CH) {
@@ -221,7 +245,7 @@ class Session {
   async start() {
     const key = sha(Buffer.from(this.file)).slice(0, 10);
     const name = path.basename(this.file);
-    this.item = await this.graph.upload(`Tapeo/${key}/${name}`, this.file);
+    this.item = await this.graph.upload(`Tapeo/${key}/${name}`, this.file, true);
     if (!this.item || !this.item.id) throw new Error('Hochladen ohne Antwort');
     this.folder = this.item.parentReference && this.item.parentReference.id;
     // Fenster schon zu, während hochgeladen wurde: Kopie gleich wieder weg.
@@ -231,8 +255,19 @@ class Session {
     this.hash = sha(fs.readFileSync(this.file));
     try { if (this.folder) for (const c of (await this.graph.children(this.folder)).value || []) this.seen.add(c.id); } catch {}
     log('OneDrive: hochgeladen', name, '→', this.item.id);
-    this.timer = setInterval(() => this.poll().catch(e => log('OneDrive: Abgleich', e.message)), POLL);
+    this.timer = setInterval(() => this.poll().catch(e => this.pollFailed(e)), POLL);
     return this.item.webUrl;
+  }
+  // Im Hintergrund nie das Anmeldefenster: einmal melden, neu angemeldet wird erst auf Zutun (Fenster wieder im
+  // Vordergrund, Schließen) über relogin().
+  pollFailed(e) {
+    if (e.code === 'login') { if (!this.authLost) { this.authLost = true; log('OneDrive: Abgleich braucht neue Anmeldung'); if (this.onAuthLost) this.onAuthLost(); } return; }
+    log('OneDrive: Abgleich', e.message);
+  }
+  async relogin() {
+    if (!this.authLost) return true;
+    try { await this.graph.tokens.get(true); this.authLost = false; log('OneDrive: wieder angemeldet'); return true; }
+    catch (e) { log('OneDrive: neue Anmeldung', e.code || '', e.message); return false; }
   }
   // Neueren Stand aus OneDrive holen.
   async poll() {
@@ -282,6 +317,8 @@ class Session {
     clearInterval(this.timer);
     if (!this.item) return;
     let ok = true;
+    // Anmeldung unterwegs verloren: jetzt einmal fragen, sonst ginge der letzte Stand verloren.
+    if (this.authLost) await this.relogin();
     // Office speichert beim Schließen manchmal noch kurz nach: zweimal schauen.
     for (const wait of [0, 2500]) {
       await new Promise(r => setTimeout(r, wait));

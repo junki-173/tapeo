@@ -33,6 +33,9 @@ const MS_DOMAINS = [
   'microsoft.com', 'microsoftonline.com', 'microsoft365.com', 'cloud.microsoft', 'live.com', 'live.net',
   'office.com', 'office.net', 'office365.com', 'officeapps.live.com', 'sharepoint.com', 'onenote.com',
   'onedrive.com', '1drv.ms', 'msauth.net', 'msftauth.net', 'msauthimages.net', 'skype.com', 'static.microsoft',
+  // Wo OneDrive die Dateien selbst ausliefert („Kopie herunterladen“): bleibt in tapeo, damit der Speichern-Dialog
+  // kommt, statt dass der Browser die Datei holt (und sie womöglich gleich wieder mit tapeo öffnet).
+  '1drv.com', 'microsoftpersonalcontent.com', 'sharepointonline.com', 'svc.ms',
 ];
 
 function load(userFile, env = process.env) {
