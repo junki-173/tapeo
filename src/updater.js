@@ -19,7 +19,10 @@ const { log } = require('./log');
 
 const BASE_URL = () => (process.env.TAPEO_UPDATE_BASE || 'https://tapaint.app').replace(/\/$/, '');
 const SRC = { tapeo: '/download/info?app=tapeo', tapaint: '/download/info' };
-const CHECK_EVERY = 6 * 3600e3;
+// Seb, 25.11.2026: Update kam erst nach Klick auf „Suchen“. Jetzt stündlich, nach dem Aufwachen aus dem Standby
+// und beim Öffnen des Launchers (höchstens alle 5 min).
+const CHECK_EVERY = 3600e3;
+const NUDGE_GAP = 5 * 60e3;
 
 // "0.1.42" > "0.1.9"; fehlende Stellen zählen 0.
 function newer(a, b) {
@@ -150,8 +153,17 @@ class Updater {
     this.set('tapaint', { fresh: false, error: null });
   }
 
+  // Anlass von außen (Fenster geöffnet, Rechner aufgewacht): prüfen, wenn die letzte Suche ein paar Minuten her ist.
+  nudge(auto) {
+    if (Date.now() - (this.lastNudge || 0) < NUDGE_GAP) return;
+    this.lastNudge = Date.now();
+    this.check(auto);
+  }
+
   start(auto) {
     clearInterval(this.timer);
+    this.lastNudge = Date.now();
+    try { require('electron').powerMonitor.on('resume', () => setTimeout(() => this.nudge(auto()), 20000)); } catch {}
     setTimeout(() => this.check(auto()), process.env.TAPEO_UPDATE_BASE ? 500 : 15000);
     this.timer = setInterval(() => this.check(auto()), CHECK_EVERY);
   }

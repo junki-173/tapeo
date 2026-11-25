@@ -16,7 +16,7 @@ const { log } = require('./log');
 const NAME = 'app.tapaint.Tapeo';
 const IFACE = 'app.tapaint.Tapeo';
 const XML = `<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
-<node><interface name="${IFACE}"><method name="Begin"/><method name="Paste"/></interface>
+<node><interface name="${IFACE}"><method name="Show"/><method name="Begin"/><method name="Paste"/></interface>
 <interface name="org.freedesktop.DBus.Introspectable"><method name="Introspect"><arg name="xml" type="s" direction="out"/></method></interface>
 <interface name="org.freedesktop.DBus.Peer"><method name="Ping"/></interface></node>`;
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}]/u;
@@ -24,28 +24,28 @@ const isEmoji = t => !!t && t.length <= 40 && !/\s/.test(t) && EMOJI.test(t);
 
 const dataHome = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
 const scriptPath = () => path.join(dataHome(), 'tapeo', 'emoji.sh');
-// Das Skript, das das Kürzel startet. picker = Befehl der Auswahl des Systems.
-function writeScript(picker) {
+// Das Skript, das das Kürzel startet: das laufende tapeo zeigt sein Emoji-Fenster (sofort, kein Programmstart).
+// Läuft tapeo nicht, startet es das Emoji-Fenster als eigenen kurzen Prozess (fallback = Befehl als Liste).
+function writeScript(fallback) {
   const f = scriptPath();
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
   fs.writeFileSync(f, `#!/bin/sh
-# Von tapeo angelegt: die Emoji-Auswahl des Systems öffnen, danach fügt tapeo das Emoji direkt ein.
+# Von tapeo angelegt: Emoji-Fenster von tapeo zeigen (Meta + .).
 D=${NAME}
-call() { gdbus call --session --dest "$D" --object-path /tapeo --method "$D.$1" >/dev/null 2>&1 || dbus-send --session --print-reply --dest="$D" /tapeo "$D.$1" >/dev/null 2>&1; }
-call Begin
-${picker.map(q).join(' ')} "$@"
-call Paste
+gdbus call --session --dest "$D" --object-path /tapeo --method "$D.Show" >/dev/null 2>&1 && exit 0
+dbus-send --session --print-reply --dest="$D" /tapeo "$D.Show" >/dev/null 2>&1 && exit 0
+exec ${fallback.map(q).join(' ')}
 `, { mode: 0o755 });
   fs.chmodSync(f, 0o755);
   return f;
 }
 
-// Die Plasma-Auswahl schließen (das Skript läuft danach weiter und meldet „Paste“, das dann nichts mehr tut).
+// Die Plasma-Auswahl schließen (alter Weg über Begin/Paste, falls noch ein altes emoji.sh läuft).
 const closePicker = () => new Promise(ok => require('node:child_process').execFile('pkill', ['-x', 'plasma-emojier'], { timeout: 2000 }, () => ok()));
 
 let served = null;
-async function serve(base) {
+async function serve(base, onShow) {
   if (served) return served;
   served = (async () => {
     const inject = require('./inject');
@@ -79,6 +79,11 @@ async function serve(base) {
         if (m.iface === 'org.freedesktop.DBus.Introspectable' && m.member === 'Introspect') return bus.reply(m, 's', [XML]);
         if (m.iface === 'org.freedesktop.DBus.Peer' && m.member === 'Ping') return bus.reply(m, '', []);
         if (m.path !== '/tapeo') return bus.replyError(m, 'org.freedesktop.DBus.Error.UnknownObject', m.path);
+        if (m.member === 'Show') {
+          bus.reply(m, '', []);
+          if (onShow) onShow(); else log('Emoji: Show ohne Fenster');
+          return;
+        }
         if (m.member === 'Begin') {
           before = await inject.snapshot();
           log('Emoji: Auswahl geöffnet');

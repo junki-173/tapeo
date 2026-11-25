@@ -4,9 +4,21 @@
   const { groups, list, recent } = await window.emoji.data();
   // Suchtext je Emoji: deutscher und englischer Name plus Schlagworte.
   const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
-  const items = list.map(([ch, en, de, kwEn, kwDe, g]) => ({ ch, name: de || en, g, hay: norm(`${de} ${en} ${kwDe} ${kwEn}`) }));
+  // Neuere Emoji nur zeigen, wenn die Emoji-Schrift des Systems sie zeichnet (sonst leere Kästchen):
+  // farbig gezeichnet = bekannt, ein einfarbiges Ersatzzeichen = unbekannt.
+  const cv = document.createElement('canvas'); cv.width = cv.height = 24;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.font = '20px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Twemoji Mozilla",sans-serif'; cx.textBaseline = 'top';
+  const drawn = ch => {
+    cx.clearRect(0, 0, 24, 24); cx.fillText(ch, 0, 0);
+    const d = cx.getImageData(0, 0, 24, 24).data;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40 && (Math.abs(d[i] - d[i + 1]) > 24 || Math.abs(d[i + 1] - d[i + 2]) > 24)) return true;
+    return false;
+  };
+  const items = list.filter(r => !(r[6] >= 13) || drawn(r[0]))
+    .map(([ch, en, de, kwEn, kwDe, g]) => ({ ch, name: de || en, g, hay: norm(`${de} ${en} ${kwDe} ${kwEn}`) }));
   const byCh = new Map(items.map(e => [e.ch, e]));
-  const recentItems = recent.map(c => byCh.get(c) || { ch: c, name: '', g: -1 }).slice(0, 24);
+  let recentItems = recent.map(c => byCh.get(c) || { ch: c, name: '', g: -1 }).slice(0, 24);
   let shown = [], sel = 0;
 
   const sections = () => {
@@ -15,12 +27,13 @@
     groups.forEach((t, g) => { const its = items.filter(e => e.g === g); if (its.length) out.push({ id: 'g' + g, title: t, icon: its[0].ch, items: its }); });
     return out;
   };
-  const SECS = sections();
-  $('tabs').replaceChildren(...SECS.map(s => {
+  let SECS = sections();
+  const tabs = () => $('tabs').replaceChildren(...SECS.map(s => {
     const b = document.createElement('button'); b.textContent = s.icon; b.title = s.title; b.dataset.sec = s.id; b.tabIndex = -1;
     b.addEventListener('click', () => { $('q').value = ''; render(); document.getElementById('h-' + s.id)?.scrollIntoView(); $('q').focus(); });
     return b;
   }));
+  tabs();
 
   function render() {
     const q = norm($('q').value.trim());
@@ -76,5 +89,11 @@
   render();
   $('tabs').firstChild?.classList.add('on');
   $('q').focus();
+  // Im laufenden tapeo bleibt das Fenster vorbereitet; beim Zeigen frisch: leere Suche, Zuletzt benutzt neu.
+  if (window.emoji.onShow) window.emoji.onShow(r => {
+    recentItems = (r || []).map(c => byCh.get(c) || { ch: c, name: '', g: -1 }).slice(0, 24);
+    SECS = sections(); tabs(); $('q').value = ''; render();
+    $('grid').scrollTop = 0; $('tabs').firstChild?.classList.add('on'); $('q').focus();
+  });
   window.emoji.ready();
 })();

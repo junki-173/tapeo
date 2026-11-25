@@ -98,6 +98,7 @@ class Tokens {
   }
   // Gültiges Zugangstoken; nur wenn nötig das Anmeldefenster.
   async get(interactive = true) {
+    const parent = this.parent && !this.parent.isDestroyed() ? this.parent : null;
     if (this.busy) return this.busy;
     this.busy = (async () => {
       // Eine andere App (Word/Excel) hat vielleicht schon erneuert: frisch lesen.
@@ -110,21 +111,26 @@ class Tokens {
         catch (e) { log('OneDrive: Erneuern fehlgeschlagen:', e.message); }
       }
       if (!interactive) throw new Error('nicht angemeldet');
-      return this.login();
+      if (this.onLogin) this.onLogin();
+      return this.login(parent);
     })().finally(() => { this.busy = null; });
     return this.busy;
   }
   // Anmeldung mit PKCE in einem Fenster; Microsoft leitet am Ende auf http://localhost/?code=… um,
   // das Fenster fängt die Umleitung ab, bevor sie geladen wird (kein lokaler Server nötig).
-  login() {
+  login(parent) {
     const verifier = b64u(crypto.randomBytes(48));
     const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());
     const state = b64u(crypto.randomBytes(16));
     const url = AUTH + '/authorize?' + new URLSearchParams({ client_id: clientId(this.base), response_type: 'code', redirect_uri: REDIRECT,
       response_mode: 'query', scope: SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256' });
     return new Promise((ok, fail) => {
+      // Als Kind des Dokument-Fensters, damit es nicht dahinter verschwindet (Seb, 25.11.2026: Word hing bei
+      // „Wird vorbereitet“, die Zustimmung lag unbemerkt als eigenes Fenster in der Taskleiste).
       const win = new BrowserWindow({ width: 520, height: 700, title: 'Tapeo – mit OneDrive verbinden', autoHideMenuBar: true,
-        webPreferences: { contextIsolation: true, sandbox: true } });
+        ...(parent ? { parent } : {}), webPreferences: { contextIsolation: true, sandbox: true } });
+      win.on('page-title-updated', e => e.preventDefault());
+      win.once('ready-to-show', () => { win.show(); win.focus(); });
       let done = false;
       const catchUrl = (e, u) => {
         let x; try { x = new URL(u); } catch { return; }

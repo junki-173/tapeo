@@ -61,21 +61,28 @@ const iconOf = id => {
 };
 const LOGIN_HOSTS = /(^|\.)(login\.microsoftonline\.com|login\.live\.com|login\.microsoft\.com|account\.live\.com|msauth\.net|msftauth\.net)$/;
 
-// Downloads ("Kopie herunterladen") landen ohne Rückfrage im Download-Ordner, mit Hinweis.
+// Downloads ("Kopie herunterladen", "Speichern unter"): tapeo fragt, wohin (Seb, 25.11.2026: alles landete
+// ungefragt im Download-Ordner). Vorgeschlagen wird der Ordner der lokalen Datei, die im Fenster offen ist,
+// sonst der Ordner, in den zuletzt gespeichert wurde, sonst Downloads.
+const lastDirFile = () => path.join(BASE, 'save-dir');
+const saveDirFor = wc => {
+  try { const w = BrowserWindow.fromWebContents(wc); const f = w && w.tapeoFile; if (f && fs.existsSync(path.dirname(f))) return path.dirname(f); } catch {}
+  try { const d = fs.readFileSync(lastDirFile(), 'utf8').trim(); if (d && fs.existsSync(d)) return d; } catch {}
+  return app.getPath('downloads');
+};
 function downloads() {
-  session.defaultSession.on('will-download', (_e, item) => {
-    const dir = app.getPath('downloads');
+  session.defaultSession.on('will-download', (_e, item, wc) => {
     const name = item.getFilename() || 'download';
-    const ext = path.extname(name), base = path.basename(name, ext);
-    let file = path.join(dir, name);
-    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
-    item.setSavePath(file);
+    if (process.env.TAPEO_TEST_SAVE) item.setSavePath(path.join(process.env.TAPEO_TEST_SAVE, name));
+    else item.setSaveDialogOptions({ title: 'Speichern unter', defaultPath: path.join(saveDirFor(wc), name), buttonLabel: 'Speichern' });
     item.once('done', (_e2, state) => {
+      const file = item.getSavePath();
       log('Download', state, file);
+      if (state !== 'completed') return; // abgebrochen: keine Meldung
+      try { fs.writeFileSync(lastDirFile(), path.dirname(file)); } catch {}
       if (!Notification.isSupported()) return;
-      const ok = state === 'completed';
-      const n = new Notification({ title: ok ? 'Gespeichert in Downloads' : 'Download fehlgeschlagen', body: path.basename(file), icon: iconOf(ME ? ME.id : 'tapeo') });
-      if (ok) n.on('click', () => shell.showItemInFolder(file));
+      const n = new Notification({ title: 'Gespeichert', body: file.replace(require('node:os').homedir(), '~'), icon: iconOf(ME ? ME.id : 'tapeo'), silent: true });
+      n.on('click', () => shell.showItemInFolder(file));
       n.show();
     });
   });
@@ -102,11 +109,20 @@ function startApp(id, extra = []) {
   }
   const [exe, ...pre] = integrate.command();
   const pass = process.argv.filter(a => a === '--no-sandbox' || a.startsWith('--ozone-platform'));
-  const child = spawn(exe, [...pre, `--tapeo-app=${id}`, `--class=tapeo-${id}`, ...pass, ...extra], {
+  // In einer eigenen systemd-Einheit app-tapeo\x2d<id>-….scope starten (XDG-Namensschema). Plasma und GNOME ordnen
+  // Fenster über diese Einheit ihrem Starter zu; ohne sie lief Word in der Einheit des Launchers und bekam in der
+  // Taskleiste das tapeo-Symbol (Seb, 25.11.2026: erst Word-Logo, dann vom blauen tapeo überschrieben).
+  const args = [...pre, `--tapeo-app=${id}`, `--class=tapeo-${id}`, ...pass, ...extra];
+  const unit = `app-${('tapeo-' + id).replace(/-/g, '\\x2d')}-${process.pid}${Date.now() % 100000}.scope`;
+  const viaSystemd = desk.has('systemd-run') && !process.env.TAPEO_TEST_HOME;
+  const child = spawn(viaSystemd ? 'systemd-run' : exe, viaSystemd ? ['--user', '--scope', '--quiet', '--collect', `--unit=${unit}`, '--', exe, ...args] : args, {
     detached: true, stdio: process.env.TAPEO_DEBUG ? 'inherit' : 'ignore', env: { ...process.env, CHROME_DESKTOP: `tapeo-${id}.desktop` },
   });
   child.on('error', e => log('Start von', id, 'fehlgeschlagen:', e.message));
-  log('starte', id, exe, pre.join(' '));
+  // Klappt systemd-run nicht (keine Nutzer-Sitzung von systemd), direkt starten.
+  const t0 = Date.now();
+  if (viaSystemd) child.on('exit', code => { if (code && Date.now() - t0 < 5000) { log('systemd-run', code, '→ direkter Start'); spawn(exe, args, { detached: true, stdio: 'ignore', env: { ...process.env, CHROME_DESKTOP: `tapeo-${id}.desktop` } }).unref(); } });
+  log('starte', id, viaSystemd ? unit : '', exe, pre.join(' '));
   child.unref();
 }
 
@@ -244,8 +260,11 @@ async function openLocal(file) {
   odTokens = odTokens || new od.Tokens(BASE); odGraph = odGraph || new od.Graph(odTokens);
   const inside = catalog.insideFor(ME);
   const win = webWindow(null, ME.name, iconOf(ME.id), inside, null);
+  win.tapeoFile = file;
   const name = path.basename(file);
   win.loadURL(infoPage(name, 'Wird für ' + escH(ME.name) + ' vorbereitet …'));
+  odTokens.parent = win;
+  odTokens.onLogin = () => { if (!win.isDestroyed()) win.loadURL(infoPage(name, 'Einmal bei Microsoft zustimmen: im Fenster „Tapeo – mit OneDrive verbinden“.<br>Danach öffnet sich die Datei hier.')); };
   const sess = new od.Session({ file, graph: odGraph, base: BASE, notify: odNotify });
   opened.set(file, { win, sess });
   win.on('closed', () => {
@@ -303,6 +322,7 @@ async function runLauncher() {
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     account: shared.signedIn() ? accountView() : null,
+    fileIcons: (() => { try { return require('./fileicons').active(); } catch { return []; } })(),
     office: (() => { let on = false; try { on = require('./mimedefault').active(); } catch {} return { on, id: od.clientId(BASE) || '', builtIn: od.builtIn() }; })(),
   });
   const send = () => win && !win.isDestroyed() && win.webContents.send('state', state());
@@ -366,7 +386,7 @@ async function runLauncher() {
     send();
   });
   const save = () => { try { fs.writeFileSync(cfgFile, JSON.stringify(cfg)); } catch {} };
-  const showWin = () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else create(); };
+  const showWin = () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else create(); upd.nudge(cfg.autoUpdate); };
   const setTray = () => {
     if (!cfg.tray || !trayCan) { if (tray) { tray.destroy(); tray = null; } return; }
     if (tray) return;
@@ -442,11 +462,20 @@ async function runLauncher() {
     pending.clear();
     fetching = false; send();
   };
+  // Emoji-Fenster vorbereitet im laufenden tapeo, Meta + . zeigt es über D-Bus (emojiwin.js, emojihost.js).
+  let emojiUi = null;
+  const startEmoji = () => {
+    if (!emojiUi) { try { emojiUi = require('./emojiwin').create({ base: BASE, icon: iconOf('tapeo'), theme: systheme.apply }); } catch (e) { log('Emoji-Fenster:', e.message); } }
+    require('./emojihost').serve(BASE, () => emojiUi && emojiUi.show());
+  };
+  if (process.env.TAPEO_TEST_EMOJIWIN) setTimeout(() => { startEmoji(); setTimeout(() => emojiUi.show(), 800); }, 500);
   ipcMain.handle('integrate', async (_e, what, on) => {
     // Antwortet mit einer kurzen Rückmeldung für den Launcher ("Läuft", "Aus", oder warum es nicht ging).
     if (what === 'office') {
       if (on && !od.clientId(BASE)) { send(); return { ok: false, msg: 'Erst die Anwendungs-ID von Microsoft eintragen.' }; }
-      let r; try { integ(); r = on ? require('./mimedefault').on(BASE) : require('./mimedefault').off(BASE); } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
+      let r; try { integ(); r = on ? require('./mimedefault').on(BASE) : require('./mimedefault').off(BASE);
+        // Beim ersten Einschalten auch die Office-Symbole für die Dateien (abwählbar unter Einstellungen → Symbole).
+        if (on && !cfg.fileIconsSet) { cfg.fileIconsSet = true; save(); try { fileIcons(['word', 'excel', 'powerpoint']); } catch {} } } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
       send(); return r;
     }
     if (what === 'deskdir') {
@@ -462,10 +491,10 @@ async function runLauncher() {
       if (on && ok === false) { cfg.emoji = false; save(); send(); return { ok: false, msg: 'Das Kürzel ließ sich nicht einrichten. Details stehen im Protokoll.' }; }
       send();
       if (!on) return { ok: true, msg: 'Aus. Meta + . öffnet wieder die Auswahl deiner Oberfläche.' };
-      if (desk.kde()) require('./emojihost').serve(BASE);
+      if (desk.kde()) startEmoji();
       // Die Erlaubnis für Tastatureingaben gleich jetzt einholen, nicht erst beim ersten Emoji.
       if (emojikey.info().grant) {
-        try { await require('./inject').portal(BASE, []); log('Portal-Freigabe für Emoji erteilt'); }
+        try { if (desk.kde()) await require('./inject').keeper(BASE).open(); else await require('./inject').portal(BASE, []); log('Portal-Freigabe für Emoji erteilt'); }
         catch (e) { log('Portal-Freigabe:', e.message); return { ok: true, warn: true, msg: 'Läuft, aber ohne Erlaubnis für Tastatureingaben landet das Emoji nur in der Zwischenablage.' }; }
       }
       return { ok: true, msg: 'Läuft. Drück Meta + . in einem Textfeld.' };
@@ -484,6 +513,14 @@ async function runLauncher() {
       autostart: on ? 'tapeo startet beim Anmelden im Hintergrund.' : 'Kein Start mehr beim Anmelden.',
       original: on ? 'Original-Symbole werden geholt …' : 'Tapsi-Symbole sind zurück.',
     }[what] };
+  });
+  // Office-Dateien mit Office-Symbol im Dateimanager (fileicons.js): Original-Symbol, wenn geholt, sonst Tapsi.
+  const fileIconOf = a => fs.existsSync(ownIcon(a)) ? ownIcon(a) : (integrate.iconFile(a) || path.join(ICONS, 'web.png'));
+  const fileIcons = list => require('./fileicons').apply(list, fileIconOf);
+  ipcMain.handle('fileicons', (_e, list) => {
+    if (!Array.isArray(list)) return;
+    let r; try { r = fileIcons(list.filter(a => ['word', 'excel', 'powerpoint'].includes(a))); } catch (e) { r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
+    send(); return r;
   });
   // Anwendungs-ID (Client) der eigenen App-Registrierung bei Microsoft, solange keine fest eingebaut ist.
   ipcMain.handle('msclient', async (_e, id) => {
@@ -533,10 +570,10 @@ async function runLauncher() {
   if (!process.argv.includes('--hidden') || !cfg.tray || !trayCan) create();
   downloads();
   // Holt eine App ihr Original-Symbol, Starter und Kacheln nachziehen.
-  try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); }, 800); }); } catch {}
+  try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); try { const fi = require('./fileicons').active(); if (fi.length) fileIcons(fi); } catch {} }, 800); }); } catch {}
   setTray();
   if (cfg.clip) comfort.startClip().catch(e => log('Zwischenablage:', e.message));
-  if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) require('./emojihost').serve(BASE); }
+  if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) startEmoji(); }
   app.on('second-instance', showWin);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);

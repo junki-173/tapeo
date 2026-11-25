@@ -88,6 +88,8 @@ function paint(s) {
   $('auto').closest('.opt').hidden = !s.trayCan;
   $('clip').checked = s.clip; $('clip').disabled = !s.clipInfo.can; $('clipHow').textContent = s.clipInfo.how;
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
+  const fi = s.fileIcons || [];
+  $('fiWord').checked = fi.includes('word'); $('fiExcel').checked = fi.includes('excel'); $('fiPpt').checked = fi.includes('powerpoint');
   const of = s.office || {};
   $('office').checked = !!of.on; $('office').disabled = !of.id;
   $('officeId').hidden = !!of.builtIn;
@@ -176,3 +178,9 @@ async function saveMsId() {
 }
 $('msSave').addEventListener('click', saveMsId);
 $('msId').addEventListener('keydown', e => { if (e.key === 'Enter') saveMsId(); });
+
+// Office-Symbole für Office-Dateien im Dateimanager.
+for (const id of ['fiWord', 'fiExcel', 'fiPpt']) $(id).addEventListener('change', async () => {
+  const list = [['fiWord', 'word'], ['fiExcel', 'excel'], ['fiPpt', 'powerpoint']].filter(([i]) => $(i).checked).map(([, a]) => a);
+  try { res(await window.tapeo.fileIcons(list)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
+});

@@ -37,5 +37,11 @@ const fs = require('fs');
   ck(!sel[0].restore_token && sel[1].restore_token === 'tok1' && sel[0].persist_mode === 2 && sel[0].types === 1, 'zweites Mal mit restore_token');
   ck(keys.slice(0, 4).join(',') === '29:1,47:1,47:0,29:0', 'Strg+V gedrückt und losgelassen: ' + keys.slice(0, 4).join(','));
   ck(log.filter(l => l[0] === 'Close').length === 2, 'Sitzung geschlossen');
+  // Dauerhafte Sitzung: zweimal Strg+V, nur eine neue Sitzung (eine Meldung „Fernsteuerung gestartet“).
+  const before = log.filter(l => l[0] === 'CreateSession').length;
+  const k = require('../src/inject.js').keeper('/tmp/tapeo-portal');
+  await k.keys([29, 47]); await k.keys([29, 47]);
+  ck(log.filter(l => l[0] === 'CreateSession').length === before + 1, 'Emoji im laufenden tapeo: eine Sitzung für mehrere Emoji');
+  ck(log.filter(l => l[0] === 'NotifyKeyboardKeycode').length === 16, 'Tasten beider Emoji kamen an');
   process.exit(f ? 1 : 0);
 })().catch(e => { console.error('FEHLER', e); process.exit(1); });

@@ -15,10 +15,10 @@ const data = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || p
 const dataDirs = () => (process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':').filter(Boolean);
 const q = s => '"' + String(s).replace(/(["\\`$])/g, '\\$1') + '"';
 const cmdLine = () => [...integrate.command(), '--emoji'].map(q).join(' ');
-// KDE: Meta + . öffnet die originale Plasma-Auswahl über emoji.sh, das laufende tapeo fügt danach ein (emojihost.js).
-// Gibt es plasma-emojier nicht, bleibt es beim eigenen Emoji-Fenster von tapeo.
+// KDE: Meta + . ruft über emoji.sh das Emoji-Fenster im laufenden tapeo (sofort); läuft tapeo nicht, startet
+// das Skript `tapeo --emoji`.
 const kdeCmd = () => {
-  if (desk.has('plasma-emojier')) { try { return q(require('./emojihost').writeScript(['plasma-emojier'])); } catch (e) { log('Emoji-Skript:', e.message); } }
+  try { return q(require('./emojihost').writeScript([...integrate.command(), '--emoji'])); } catch (e) { log('Emoji-Skript:', e.message); }
   return cmdLine();
 };
 const cmdText = () => [...integrate.command(), '--emoji'].join(' ');
@@ -137,7 +137,7 @@ async function refresh() { const m = mode(); if (m === 'kde') await kdeRefresh()
 function info() {
   const m = mode();
   const how = {
-    kde: desk.has('plasma-emojier') ? 'Meta + . öffnet wie gewohnt die Emoji-Auswahl von Plasma. Was du dort anklickst, fügt tapeo direkt ein, wo du gerade schreibst.' : 'Meta + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.',
+    kde: 'Meta + . öffnet sofort die Emoji-Auswahl von tapeo mit allen aktuellen Emoji, die deine Emoji-Schrift kennt. Ein Klick oder Enter fügt es direkt ein, wo du gerade schreibst.',
     gnome: 'Super + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.',
     manual: 'Lege in den Einstellungen deiner Oberfläche ein Tastenkürzel (z. B. Super + .) für diesen Befehl an: ' + cmdText(),
   }[m];
