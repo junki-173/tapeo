@@ -7,6 +7,22 @@
 <link rel="stylesheet" href="picker.css">
 </head>
 <body>
+<header id="bar">
+  <button id="pin" class="pin" type="button" title="Anpinnen: bleibt nach der Auswahl offen" aria-pressed="false" aria-label="Anpinnen">
+    <svg viewBox="0 0 16 22" aria-hidden="true">
+      <defs><clipPath id="above"><rect x="0" y="0" width="16" height="17.6"/></clipPath></defs>
+      <rect class="hole" x="4" y="17.1" width="8" height="1" rx=".5"/>
+      <g clip-path="url(#above)"><g class="head">
+        <rect x="4" y="1" width="8" height="2.6" rx=".9"/>
+        <path d="M5.6 3.4h4.8l.5 5.8H5.1z"/>
+        <rect x="2.5" y="9" width="11" height="2.2" rx="1.1"/>
+        <path d="M7.4 11.1h1.2v5.3L8 17.6l-.6-1.2z"/>
+      </g></g>
+    </svg>
+  </button>
+  <span class="title">Emoji</span>
+  <div id="wbtns"></div>
+</header>
 <input id="q" type="search" placeholder="Emoji suchen …" autocomplete="off" spellcheck="false" aria-label="Emoji suchen">
 <nav id="tabs" aria-label="Gruppen"></nav>
 <main id="grid" role="listbox" aria-label="Emoji"></main>

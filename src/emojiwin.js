@@ -9,6 +9,7 @@ const { BrowserWindow, ipcMain, screen } = require('electron');
 const desk = require('./desktop');
 const clip = require('./clip');
 const inject = require('./inject');
+const chrome = require('./emojichrome');
 const { log } = require('./log');
 
 const TITLE = 'Tapeo Emoji';
@@ -20,14 +21,17 @@ function create({ base, icon, theme }) {
   const readRecent = () => { try { return JSON.parse(fs.readFileSync(recentFile, 'utf8')); } catch { return []; } };
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'emoji', 'data.json'), 'utf8'));
   let win = null, busy = false, readyOk = false;
+  const bar = chrome.wire(() => win, { base, onClose: () => hide() });
   const make = () => {
-    win = new BrowserWindow({ width: W, height: H, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false,
+    win = new BrowserWindow({ width: W, height: H, minWidth: 300, minHeight: 260, frame: false, resizable: true, alwaysOnTop: true, skipTaskbar: true, show: false,
       title: TITLE, icon, backgroundColor: '#f3f3f4',
       webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'emoji', 'preload.js') } });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
     win.on('page-title-updated', e => e.preventDefault());
-    win.on('blur', () => { if (!busy) hide(); });
+    // Angepinnt bleibt es beim Wechsel in ein anderes Fenster offen.
+    win.on('blur', () => { if (!busy && !bar.pinned()) hide(); });
+    bar.attach(win);
     win.on('closed', () => { win = null; readyOk = false; });
     if (theme) theme(win);
     win.loadFile(path.join(__dirname, 'emoji', 'picker.html'));
@@ -52,6 +56,8 @@ function create({ base, icon, theme }) {
       if (process.env.TAPEO_TEST_EMOJI_OUT) fs.writeFileSync(process.env.TAPEO_TEST_EMOJI_OUT, JSON.stringify({ ch, how: ok ? 'paste' : 'clipboard', clip: await clip.read() }));
       // Zurücklegen erst, wenn das Programm das Emoji sicher abgeholt hat.
       if (ok && prev) setTimeout(async () => { if (await clip.read() === ch) await clip.write(prev); }, 600);
+      // Angepinnt: nach dem Einfügen wieder zeigen, ohne dem Programm den Fokus zu nehmen.
+      if (bar.pinned()) setTimeout(() => { if (win && !win.isDestroyed()) win.showInactive(); }, 250);
     } finally { busy = false; }
   });
   make();
@@ -59,7 +65,8 @@ function create({ base, icon, theme }) {
     async show() {
       if (!win || win.isDestroyed()) make();
       for (let i = 0; i < 40 && !readyOk; i++) await wait(25);
-      if (win.isVisible()) { hide(); return; } // zweites Meta + . schließt
+      if (win.isMinimized()) win.restore();
+      else if (win.isVisible() && win.isFocused()) { hide(); return; } // zweites Meta + . schließt
       // Unter X11 am Mauszeiger, unter Wayland setzt die Oberfläche das Fenster selbst.
       if (!desk.wayland()) {
         try {

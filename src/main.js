@@ -657,7 +657,7 @@ async function runEmoji() {
   let recent = []; try { recent = JSON.parse(fs.readFileSync(recentFile, 'utf8')); } catch {}
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'emoji', 'data.json'), 'utf8'));
   const W = 380, H = 440;
-  const opt = { width: W, height: H, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false, title: 'Emoji', icon: iconOf('tapeo'),
+  const opt = { width: W, height: H, minWidth: 300, minHeight: 260, frame: false, resizable: true, alwaysOnTop: true, skipTaskbar: true, show: false, title: 'Emoji', icon: iconOf('tapeo'),
     backgroundColor: '#f6f3ec', webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'emoji', 'preload.js') } };
   // Unter X11 am Mauszeiger, unter Wayland setzt die Oberfläche das Fenster selbst.
   if (!desk.wayland()) {
@@ -675,10 +675,13 @@ async function runEmoji() {
   // Immer hart beenden: ein hängender Rest-Prozess hielt die Einzelinstanz, und Meta + . ging danach nie wieder.
   const bye = () => { log('Emoji-Fenster zu'); setTimeout(() => app.exit(0), 50); };
   ipcMain.handle('emoji-close', bye);
+  const bar = require('./emojichrome').wire(() => win, { base: BASE, onClose: bye });
+  bar.attach(win);
   ipcMain.handle('emoji-pick', async (_e, ch) => {
     if (busy || typeof ch !== 'string' || ch.length > 32) return;
     busy = true;
-    setTimeout(() => { log('Emoji: Zeitgrenze, beende'); app.exit(0); }, 12000);
+    const keep = bar.pinned();
+    if (!keep) setTimeout(() => { log('Emoji: Zeitgrenze, beende'); app.exit(0); }, 12000);
     recent = [ch, ...recent.filter(x => x !== ch)].slice(0, 24);
     try { fs.writeFileSync(recentFile, JSON.stringify(recent)); } catch {}
     // Fenster weg, damit das vorige Fenster den Fokus zurückbekommt, dann dort einfügen.
@@ -691,9 +694,11 @@ async function runEmoji() {
       new Notification({ title: ch + ' kopiert', body: 'Mit Strg+V einfügen. Direkt einfügen braucht die Erlaubnis für Tastatureingaben.', icon: iconOf('tapeo') }).show();
       await new Promise(ok => setTimeout(ok, 400));
     }
+    // Angepinnt: offen bleiben und wieder zeigen, ohne den Fokus zu nehmen.
+    if (keep) { busy = false; win.showInactive(); return; }
     bye();
   });
-  win.on('blur', () => { if (!busy) bye(); });
+  win.on('blur', () => { if (!busy && !bar.pinned()) bye(); });
   win.on('closed', () => { if (!busy) bye(); });
   // Zweites Meta + . schließt (auch wenn gerade noch eingefügt wird: dann ist es ohnehin vorbei).
   app.on('second-instance', () => bye());
