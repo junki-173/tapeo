@@ -58,7 +58,7 @@ header .htxt { flex:1; min-width:0; }
 .iconbtn:hover { border-color:var(--acc) !important; }
 .chipbtn { padding:6px 12px !important; font-size:13px !important; border-radius:20px !important; }
 .chipbtn.ok { background:transparent !important; color:var(--mut) !important; border-color:var(--line) !important; }
-.acc { display:flex; align-items:center; gap:14px; }
+.acc { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
 .avatar { width:56px; height:56px; border-radius:50%; flex:none; overflow:hidden; display:grid; place-items:center; background:var(--line); color:var(--fg); font:600 20px/1 system-ui, sans-serif; }
 .avatar img { width:100%; height:100%; object-fit:cover; }
 .accTxt { flex:1; min-width:0; display:grid; gap:1px; }
@@ -123,7 +123,13 @@ button.flink:hover { text-decoration:underline; }
 .fc-snip { --c:#d0613f; }
 .feat:has(> input:disabled) { cursor:pointer; } .feat:has(> input:disabled):hover { border-color:var(--acc); }
 .fgrid { align-items:start; }
-.qbar { display:block; height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin-top:4px; max-width:260px; }
+.qbar { display:block; height:6px; border-radius:3px; background:var(--line); overflow:hidden; width:200px; }
 .qbar i { display:block; height:100%; background:#3b7be0; border-radius:3px; } .qbar.warn i { background:#d0613f; }
-#accQt { font-size:12px; }
-#accKind { white-space:normal; overflow:visible; text-overflow:clip; }
+/* Kontokarte: unter einem Trennstrich links Kontoart, rechts OneDrive-Speicher (Seb, 26.11.2026: links zu voll) */
+.accFoot { flex:1 0 100%; display:flex; align-items:center; justify-content:space-between; gap:16px; padding-top:12px; margin-top:-2px; border-top:1px solid var(--line); font-size:13px; }
+.accFoot[hidden], .accDrive[hidden] { display:none; }
+.accDrive { display:flex; align-items:center; gap:10px; }
+/* Karten „Wie gewohnt“: kein Pfeil, nur das Symbol (Seb, 26.11.2026) */
+.feat .ftx b::after { content:none; display:none; }
+#accKind { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+#accQt { white-space:nowrap; } .accDrive .qbar { width:140px; flex:none; }

@@ -482,7 +482,8 @@ async function runLauncher() {
   shared = new Shared(BASE, catalog.syncDomains(), catalog.inDomains);
   const create = () => {
     win = new BrowserWindow({
-      width: 760, height: 720, minWidth: 520, minHeight: 420, title: 'Tapeo', icon: iconOf('tapeo'),
+      // Immer in dieser Größe öffnen (Seb, 26.11.2026: alles sichtbar ohne Scrollen), Innenmaß ohne Rahmen
+      width: 760, height: 812, useContentSize: true, center: true, minWidth: 520, minHeight: 420, title: 'Tapeo', icon: iconOf('tapeo'),
       backgroundColor: '#f6f3ec',
       webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'launcher', 'preload.js') },
     });

@@ -81,9 +81,10 @@ function paint(s) {
   // Kontoart, Abo und OneDrive-Speicher (drive.js); privat nur vermutet aus der Speichergröße
   const dv = (s.signedIn && ac && ac.drive) || {};
   $('accKind').textContent = dv.kind ? dv.kind + (dv.plan ? ' · ' + (dv.guess ? 'vermutlich ' : '') + dv.plan : '') : '';
-  $('accQ').hidden = !dv.total; $('accQ').classList.toggle('warn', !!dv.warn || (dv.pct || 0) >= 90);
+  $('accDrive').hidden = !dv.total; $('accQ').classList.toggle('warn', !!dv.warn || (dv.pct || 0) >= 90);
   if (dv.total) $('accQ').firstElementChild.style.width = Math.max(1.5, dv.pct) + '%';
   $('accQt').textContent = dv.total ? 'OneDrive: ' + dv.text : '';
+  $('accFoot').hidden = !dv.kind && !dv.total;
   $('login').hidden = s.signedIn;
   $('account').hidden = !s.signedIn;
   $('logout').hidden = !s.signedIn;
