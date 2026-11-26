@@ -11,7 +11,7 @@
     "icons": "node tools/make-icons.mjs",
     "test": "node test/smoke.mjs && node test/update.mjs && node test/onedrive.mjs && ELECTRON_RUN_AS_NODE=1 electron test/mime.js && ELECTRON_RUN_AS_NODE=1 electron test/fileicons.js && dbus-run-session -- node test/emojihost.js && dbus-run-session -- node test/kdenotify.js && dbus-run-session -- node test/scope.js",
     "dist": "electron-builder --linux AppImage --publish never",
-    "dist:pkg": "electron-builder --linux deb rpm --publish never"
+    "dist:pkg": "electron-builder --linux deb rpm pacman --publish never"
   },
   "devDependencies": {
     "electron": "45.3.4",
@@ -48,7 +48,31 @@
       "artifactName": "tapeo-amd64.deb"
     },
     "rpm": {
-      "artifactName": "tapeo-x86_64.rpm"
+      "artifactName": "tapeo-x86_64.rpm",
+      "depends": [
+        "(gtk3 or libgtk-3-0)",
+        "(libnotify or libnotify4)",
+        "(nss or mozilla-nss)",
+        "(libXScrnSaver or libXss1)",
+        "(libXtst or libXtst6)",
+        "xdg-utils",
+        "(at-spi2-core or libatspi0)",
+        "(libuuid or libuuid1)"
+      ]
+    },
+    "pacman": {
+      "artifactName": "tapeo-x86_64.pacman",
+      "depends": [
+        "gtk3",
+        "nss",
+        "libnotify",
+        "libxss",
+        "libxtst",
+        "xdg-utils",
+        "at-spi2-core",
+        "util-linux-libs",
+        "alsa-lib"
+      ]
     }
   },
   "homepage": "https://tapaint.app/tapeo"

@@ -21,6 +21,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FEHLER ') + what); if
 
 const NEW_TAPEO = Buffer.from('#!/bin/sh\necho neue tapeo-Fassung\n' + 'x'.repeat(300000));
 const TAPAINT = Buffer.from('#!/bin/sh\necho tapaint\n' + 'y'.repeat(200000));
+const DEB = Buffer.from('!<arch>\ndebian-binary ' + 'z'.repeat(150000));
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 let badSum = false;
 const srv = http.createServer((q, r) => {
@@ -28,9 +29,10 @@ const srv = http.createServer((q, r) => {
   const json = o => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
   if (u.pathname === '/download/info') {
     if (u.searchParams.get('app') === 'tapeo') return json({ version: '0.1.999', size: NEW_TAPEO.length, sha256: badSum ? 'a'.repeat(64) : sha(NEW_TAPEO), file: '/download/tapeo-x86_64.AppImage' });
+    if (u.searchParams.get('app') === 'tapeo-deb') return json({ version: '0.1.999', size: DEB.length, sha256: sha(DEB), file: '/download/tapeo-amd64.deb' });
     return json({ version: '0.1.77', size: TAPAINT.length, sha256: sha(TAPAINT), file: '/download/tapaint-x86_64.AppImage' });
   }
-  const body = u.pathname === '/download/tapeo-x86_64.AppImage' ? NEW_TAPEO : u.pathname === '/download/tapaint-x86_64.AppImage' ? TAPAINT : null;
+  const body = u.pathname === '/download/tapeo-x86_64.AppImage' ? NEW_TAPEO : u.pathname === '/download/tapaint-x86_64.AppImage' ? TAPAINT : u.pathname === '/download/tapeo-amd64.deb' ? DEB : null;
   if (!body) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-length': body.length }); r.end(body);
 });
@@ -89,6 +91,26 @@ async function round(name, extraEnv) {
   const p = spawn(electron, [root, ...flags], { env: { ...process.env, TAPEO_TEST_HOME: join(home, 'cfg'), TAPEO_TEST_DATA: join(home, 'data'), TAPEO_UPDATE_BASE: BASEURL, APPIMAGE: me, TAPEO_NO_INTEGRATE: '1' }, stdio: ['ignore', 'inherit', 'inherit'] });
   await wait(6000);
   check(readFileSync(me, 'utf8') === 'alte Fassung', 'ohne automatische Updates bleibt die Fassung');
+  p.kill();
+}
+
+// 4. Als Paket installiert: nichts von selbst; auf Wunsch wird das Paket geladen, geprüft und der Paketverwaltung übergeben.
+{
+  const home = mkdtempSync(join(tmpdir(), 'tapeo-upd-'));
+  mkdirSync(join(home, 'cfg'), { recursive: true });
+  writeFileSync(join(home, 'cfg', 'config.json'), JSON.stringify({ welcomed: true, tray: false }));
+  const inst = join(home, 'install.sh'), got = join(home, 'got.txt');
+  writeFileSync(inst, `#!/bin/sh\nsha256sum "$1" > "${got}"\n`, { mode: 0o755 });
+  const env = { ...process.env, TAPEO_TEST_HOME: join(home, 'cfg'), TAPEO_TEST_DATA: join(home, 'data'), TAPEO_UPDATE_BASE: BASEURL, TAPEO_NO_INTEGRATE: '1', TAPEO_TEST_PKG: 'deb', TAPEO_TEST_PKG_CMD: inst };
+  delete env.APPIMAGE;
+  let p = spawn(electron, [root, ...flags], { env, stdio: ['ignore', 'inherit', 'inherit'] });
+  await wait(6000);
+  check(!existsSync(got) && !existsSync(join(home, 'cfg', 'pkg')), 'Paket: von selbst wird nichts geladen oder eingespielt');
+  p.kill(); await wait(500);
+  p = spawn(electron, [root, ...flags], { env: { ...env, TAPEO_TEST_INSTALL: 'tapeo' }, stdio: ['ignore', 'inherit', 'inherit'] });
+  check(await until(() => existsSync(got)), 'Paket: Paketverwaltung wurde mit der Datei aufgerufen');
+  const line = existsSync(got) ? readFileSync(got, 'utf8') : '';
+  check(line.startsWith(sha(DEB)) && line.trim().endsWith(join('cfg', 'pkg', 'tapeo-amd64.deb')), 'Paket: richtige Datei, Prüfsumme stimmt');
   p.kill();
 }
 

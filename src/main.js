@@ -617,14 +617,15 @@ async function runLauncher() {
   ipcMain.handle('upd-remove', (_e, id) => { if (id !== 'tapaint') return; upd.remove(id); integ(); send(); });
   // Neu starten mit der eben eingespielten Fassung (dieselbe Datei, neuer Inhalt).
   ipcMain.handle('upd-restart', () => {
-    const me = upd.self(); if (!me) return;
+    const pk = !upd.self() && upd.pkg();
+    const me = upd.self() || (pk && process.execPath); if (!me) return;
     // Nicht app.relaunch: das erbt die Umgebung der laufenden AppImage-Laufzeit (APPDIR, LD_LIBRARY_PATH in den
     // alten Mount) und startet, bevor der alte Prozess weg ist; die AppImage-Laufzeit meldete dann „Cannot mount
     // AppImage, please check your FUSE setup“ (Seb, 23.11.2026). Jetzt: kleine Shell wartet, bis tapeo beendet ist,
     // und startet die Datei mit bereinigter Umgebung.
     const args = process.argv.slice(1).filter(a => a !== '--hidden');
     const env = updater.cleanEnv();
-    if (!fuseOk()) env.APPIMAGE_EXTRACT_AND_RUN = '1';
+    if (!pk && !fuseOk()) env.APPIMAGE_EXTRACT_AND_RUN = '1';
     const c = spawn('/bin/sh', ['-c', 'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; shift; exec "$@"', 'tapeo-restart', String(process.pid), me, ...args],
       { detached: true, stdio: 'ignore', env, cwd: require('node:os').homedir() });
     c.unref();

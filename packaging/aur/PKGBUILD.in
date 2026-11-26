@@ -1,0 +1,26 @@
+# Maintainer: Tapeo <noreply@graint.net>
+# Vorlage für das AUR-Paket tapeo-bin. tools/aur.sh setzt Version und Prüfsumme ein.
+pkgname=tapeo-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Microsoft 365 web apps as desktop apps (unofficial, not affiliated with Microsoft)"
+arch=('x86_64')
+url="https://tapaint.app/tapeo"
+license=('MIT')
+depends=('gtk3' 'nss' 'libnotify' 'libxss' 'libxtst' 'xdg-utils' 'at-spi2-core' 'util-linux-libs' 'alsa-lib')
+optdepends=('wl-clipboard: eine Zwischenablage unter Wayland'
+            'xdotool: Emoji einfügen unter X11'
+            'wtype: Emoji einfügen unter wlroots')
+provides=('tapeo')
+conflicts=('tapeo')
+options=('!strip')
+source=("tapeo-${pkgver}.pkg.tar::https://tapaint.app/download/tapeo-x86_64.pacman")
+noextract=("tapeo-${pkgver}.pkg.tar")
+sha256sums=('@SHA256@')
+
+package() {
+  bsdtar -xf "${srcdir}/tapeo-${pkgver}.pkg.tar" -C "${pkgdir}" opt usr
+  install -d "${pkgdir}/usr/bin"
+  ln -s /opt/Tapeo/tapeo "${pkgdir}/usr/bin/tapeo"
+  chmod 4755 "${pkgdir}/opt/Tapeo/chrome-sandbox"
+}

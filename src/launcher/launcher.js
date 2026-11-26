@@ -132,15 +132,19 @@ function paintUpd(s) {
   $('uTapeoVer').textContent = t.version;
   const tNew = t.latest && newer(t.latest, t.ready || t.version);
   let tx;
-  if (!t.canSelf) tx = tNew ? `Version ${t.latest} ist da. Als Paket installiert: die neue Fassung gibt es auf tapaint.app/tapeo.` : 'Als Paket installiert (.deb/.rpm): neue Fassungen gibt es auf tapaint.app/tapeo.';
+  const canUpd = t.canSelf || !!t.pkg;
+  if (t.busy === 'install') tx = 'Wird eingespielt … (fragt nach deinem Passwort)';
+  else if (!canUpd) tx = tNew ? `Version ${t.latest} ist da: tapaint.app/tapeo oder über die Paketverwaltung.` : 'Updates kommen über die Paketverwaltung oder von tapaint.app/tapeo.';
   else if (t.busy === 'download') tx = `Lädt Version ${t.latest || ''} … ${t.pct || 0} %`;
   else if (t.ready) tx = `Version ${t.ready} ist installiert und gilt ab dem nächsten Start.`;
   else if (t.error) tx = t.error;
+  else if (t.pkgFile && tNew) tx = `Version ${t.latest} ist geladen und im Installationsprogramm geöffnet. Datei: ${t.pkgFile}`;
+  else if (t.pkg && tNew) tx = `Version ${t.latest} ist da. Das Paket (.${t.pkg}) wird geladen und eingespielt, dafür fragt das System nach deinem Passwort.`;
   else if (tNew) tx = `Version ${t.latest} ist da.`;
   else if (t.busy === 'check') tx = 'Sucht nach Updates …';
   else tx = t.latest ? 'Aktuell.' : '';
   $('uTapeo').textContent = tx;
-  $('uTapeoGo').hidden = !(t.canSelf && tNew && !t.busy);
+  $('uTapeoGo').hidden = !(canUpd && tNew && !t.busy);
   $('uRestart').hidden = !t.ready;
   bar('uTapeoBar', t);
   $('uPaintVer').textContent = p.installed ? p.version : '';
@@ -157,8 +161,9 @@ function paintUpd(s) {
   $('uPaintDel').hidden = !p.installed || !!p.busy;
   bar('uPaintBar', p);
   // Kurzstand oben neben dem Zahnrad: aktuell, Update da, oder Neustart nötig.
-  const c = $('updChip'); c.className = 'chipbtn'; c.hidden = !t.canSelf && !t.latest;
+  const c = $('updChip'); c.className = 'chipbtn'; c.hidden = !canUpd && !t.latest;
   if (t.ready) { c.textContent = '↻ Neu starten für ' + t.ready; c.dataset.act = 'restart'; }
+  else if (t.busy === 'install') { c.textContent = '⬇ Wird eingespielt'; c.dataset.act = 'set'; }
   else if (t.busy === 'download') { c.textContent = '⬇ Update ' + (t.pct || 0) + ' %'; c.dataset.act = 'set'; }
   else if (tNew) { c.textContent = '⬆ Update ' + t.latest; c.dataset.act = 'set'; }
   else if (t.latest) { c.textContent = '✓ Aktuell'; c.classList.add('ok'); c.dataset.act = 'set'; c.title = 'Version ' + t.version; }

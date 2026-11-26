@@ -14,11 +14,12 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
+const { spawn, spawnSync } = require('node:child_process');
 const { net } = require('electron');
 const { log } = require('./log');
 
 const BASE_URL = () => (process.env.TAPEO_UPDATE_BASE || 'https://tapaint.app').replace(/\/$/, '');
-const SRC = { tapeo: '/download/info?app=tapeo', tapaint: '/download/info' };
+const SRC = { tapeo: '/download/info?app=tapeo', tapaint: '/download/info', deb: '/download/info?app=tapeo-deb', rpm: '/download/info?app=tapeo-rpm', pacman: '/download/info?app=tapeo-pacman' };
 // Seb, 25.11.2026: Update kam erst nach Klick auf „Suchen“. Jetzt stündlich, nach dem Aufwachen aus dem Standby
 // und beim Öffnen des Launchers (höchstens alle 5 min).
 const CHECK_EVERY = 3600e3;
@@ -34,6 +35,40 @@ function newer(a, b) {
 
 const appsDir = () => process.env.TAPEO_TEST_DATA ? path.join(process.env.TAPEO_TEST_DATA, 'Applications') : path.join(os.homedir(), 'Applications');
 
+// Als Paket installiert (Seb, 26.11.2026: „auf möglichst allen Linux-Distros … out of the box“)? 'deb', 'rpm', 'pacman' oder null
+// (AppImage, npm start, Paket einer Distribution wie AUR: dort aktualisiert die Paketverwaltung).
+let pkgMemo;
+function pkgKind() {
+  if (process.env.TAPEO_TEST_PKG !== undefined) return process.env.TAPEO_TEST_PKG || null;
+  if (pkgMemo !== undefined) return pkgMemo;
+  pkgMemo = null;
+  if (process.env.APPIMAGE) return pkgMemo;
+  const exe = process.execPath;
+  if (!/^\/(opt|usr)\//.test(exe)) return pkgMemo;
+  try {
+    if (fs.existsSync('/var/lib/dpkg/info/tapeo.list') && fs.readFileSync('/var/lib/dpkg/info/tapeo.list', 'utf8').includes(exe)) return (pkgMemo = 'deb');
+  } catch {}
+  // Arch, CachyOS, Manjaro: nur unser eigenes Paket (aus dem AUR aktualisiert die Paketverwaltung bzw. der AUR-Helfer).
+  try {
+    const r = spawnSync('pacman', ['-Qo', exe], { timeout: 4000, encoding: 'utf8' });
+    if (r.status === 0) { if (/\btapeo \d/.test(r.stdout || '')) pkgMemo = 'pacman'; return pkgMemo; }
+  } catch {}
+  try { const r = spawnSync('rpm', ['-qf', exe], { timeout: 4000, stdio: 'ignore' }); if (r.status === 0) return (pkgMemo = 'rpm'); } catch {}
+  return pkgMemo;
+}
+const has = cmd => (process.env.PATH || '').split(':').some(d => { try { fs.accessSync(path.join(d, cmd), fs.constants.X_OK); return true; } catch { return false; } });
+// Befehl, der ein Paket mit der Paketverwaltung des Systems einspielt (fragt über pkexec nach dem Passwort).
+function pkgInstallCmd(kind, file) {
+  if (process.env.TAPEO_TEST_PKG_CMD) return [process.env.TAPEO_TEST_PKG_CMD, file];
+  if (!has('pkexec')) return null;
+  if (kind === 'deb') return has('apt-get') ? ['pkexec', 'apt-get', 'install', '-y', file] : has('dpkg') ? ['pkexec', 'dpkg', '-i', file] : null;
+  if (kind === 'pacman') return has('pacman') ? ['pkexec', 'pacman', '-U', '--noconfirm', file] : null;
+  if (has('dnf')) return ['pkexec', 'dnf', 'install', '-y', file];
+  if (has('zypper')) return ['pkexec', 'zypper', '--non-interactive', 'install', '--allow-unsigned-rpm', file];
+  if (has('rpm')) return ['pkexec', 'rpm', '-U', file];
+  return null;
+}
+
 class Updater {
   constructor({ base, version, onChange }) {
     this.base = base; this.version = version; this.onChange = onChange || (() => {});
@@ -48,13 +83,14 @@ class Updater {
 
   // Pfad des eigenen AppImage, sonst null (npm start, entpackte Fassung).
   self() { return process.env.APPIMAGE && fs.existsSync(process.env.APPIMAGE) ? process.env.APPIMAGE : null; }
+  pkg() { return this.self() ? null : pkgKind(); }
   // Installiertes tapaint (nur das, was tapeo selbst installiert hat und noch da ist).
   tapaint() { const t = this.inst.tapaint; return t && t.path && fs.existsSync(t.path) ? t : null; }
 
   state() {
     const t = this.tapaint();
     return {
-      tapeo: { version: this.version, canSelf: !!this.self(), ...this.st.tapeo },
+      tapeo: { version: this.version, canSelf: !!this.self(), pkg: this.pkg(), ...this.st.tapeo },
       tapaint: { installed: !!t, version: t ? t.version : null, path: t ? t.path : null, ...this.st.tapaint },
     };
   }
@@ -106,20 +142,25 @@ class Updater {
       if (id === 'tapaint' && !this.tapaint()) { this.info(id).then(m => this.set(id, { latest: m && m.version })).catch(() => {}); continue; }
       this.set(id, { busy: 'check', error: null });
       try {
-        const m = await this.info(id);
+        const pk = id === 'tapeo' ? this.pkg() : null;
+        const m = await this.info(pk || id);
         const have = id === 'tapeo' ? (this.st.tapeo.ready || this.version) : this.tapaint().version;
         this.set(id, { busy: null, latest: m && m.version, checked: Date.now() });
-        if (m && newer(m.version, have) && auto) await this.update(id, m);
+        // Pakete nie von selbst: das Einspielen fragt nach dem Passwort, das soll niemanden überraschen.
+        if (m && newer(m.version, have) && auto && !pk) await this.update(id, m);
       } catch (e) { log('Update-Suche', id, e.message); this.set(id, { busy: null, error: 'Keine Verbindung zu tapaint.app' }); }
     }
   }
 
   async update(id, m) {
-    if (this.st[id].busy === 'download') return false;
+    if (this.st[id].busy === 'download' || this.st[id].busy === 'install') return false;
     try {
-      m = m || await this.info(id);
+      const pk = id === 'tapeo' ? this.pkg() : null;
+      m = m || await this.info(pk || id);
       if (!m) throw new Error('Noch keine Fassung zum Herunterladen');
-      if (id === 'tapeo') {
+      if (pk) {
+        await this.installPkg(pk, m);
+      } else if (id === 'tapeo') {
         const me = this.self();
         if (!me) throw new Error('Nur in der AppImage-Fassung');
         await this.fetchTo(id, m, me);
@@ -140,6 +181,36 @@ class Updater {
       this.set(id, { busy: null, pct: 0, error: e.message });
       return false;
     }
+  }
+
+  // Paket laden (geprüft), mit der Paketverwaltung einspielen. Ohne pkexec oder Paketverwaltung: Datei mit dem
+  // Programm des Systems öffnen (Discover, GNOME Software …) und sagen, wo sie liegt.
+  async installPkg(kind, m) {
+    const dir = path.join(this.base, 'pkg');
+    try { for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f)); } catch {}
+    const file = path.join(dir, path.basename(m.file));
+    await this.fetchTo('tapeo', m, file);
+    try { fs.chmodSync(dir, 0o755); fs.chmodSync(file, 0o644); } catch {}
+    const cmd = pkgInstallCmd(kind, file);
+    if (!cmd) {
+      let err = ''; try { err = await require('electron').shell.openPath(file); } catch (e) { err = e.message; }
+      log('Paket geöffnet:', file, err || 'ok');
+      this.set('tapeo', { busy: null, latest: m.version, pkgFile: file, error: null });
+      return;
+    }
+    this.set('tapeo', { busy: 'install', pct: 100 });
+    const r = await new Promise(ok => {
+      let out = '';
+      const c = spawn(cmd[0], cmd.slice(1), { stdio: ['ignore', 'pipe', 'pipe'] });
+      c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; });
+      c.on('error', e => ok({ code: -1, out: e.message }));
+      c.on('close', code => ok({ code, out }));
+    });
+    log('Paket einspielen:', cmd.join(' '), '→', r.code, r.out.slice(-600));
+    // pkexec: 126 = abgelehnt/abgebrochen, 127 = nicht berechtigt.
+    if (r.code === 126 || r.code === 127) throw new Error('Abgebrochen (kein Passwort). Das Paket liegt in ' + file);
+    if (r.code !== 0) { this.set('tapeo', { pkgFile: file }); throw new Error('Die Paketverwaltung meldete einen Fehler. Das Paket liegt in ' + file); }
+    this.set('tapeo', { busy: null, ready: m.version, latest: m.version, pkgFile: null });
   }
 
   remove(id) {
@@ -187,4 +258,4 @@ function cleanEnv() {
   return e;
 }
 
-module.exports = { Updater, newer, appsDir, localTapaint, cleanEnv };
+module.exports = { Updater, newer, appsDir, localTapaint, cleanEnv, pkgKind, pkgInstallCmd };
