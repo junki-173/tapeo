@@ -17,7 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { BrowserWindow, safeStorage, net } = require('electron');
+const { BrowserWindow, safeStorage, net, ipcMain, shell } = require('electron');
 const { log } = require('./log');
 
 // Anwendungs-ID (Client) der App-Registrierung „Tapeo“. Nicht geheim.
@@ -150,11 +150,22 @@ class Tokens {
     return new Promise((ok, fail) => {
       // Als Kind des Dokument-Fensters, damit es nicht dahinter verschwindet (Seb, 25.11.2026: Word hing bei
       // „Wird vorbereitet“, die Zustimmung lag unbemerkt als eigenes Fenster in der Taskleiste).
-      const win = new BrowserWindow({ width: 520, height: 700, title: 'Tapeo – mit OneDrive verbinden', autoHideMenuBar: true,
-        ...(parent ? { parent } : {}), webPreferences: { contextIsolation: true, sandbox: true } });
+      const win = new BrowserWindow({ width: 540, height: 720, title: 'Tapeo – mit OneDrive verbinden', autoHideMenuBar: true, show: false,
+        ...(parent ? { parent } : {}), webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'consent', 'preload.js') } });
       win.on('page-title-updated', e => e.preventDefault());
       win.once('ready-to-show', () => { win.show(); win.focus(); });
       let done = false;
+      // Beim allerersten Mal erklärt tapeo vorher in eigenen Worten, was gleich passiert (Seb, 26.11.2026:
+      // „ein tapeo-Popup, das kompakt erklärt, was hier gerade passiert“). Danach direkt zu Microsoft.
+      const seen = path.join(this.base, 'onedrive-intro');
+      const intro = !fs.existsSync(seen) && (!process.env.TAPEO_TEST_MSLOGIN || process.env.TAPEO_TEST_INTRO);
+      const onIntro = (e, what) => {
+        if (win.isDestroyed() || e.sender !== win.webContents) return;
+        if (what === 'go') { ipcMain.removeListener('consent', onIntro); try { fs.writeFileSync(seen, ''); } catch {} log('OneDrive: Erklärung gelesen, weiter zu Microsoft'); win.loadURL(url); }
+        else if (what === 'cancel') win.close();
+        else if (what === 'more') shell.openExternal('https://tapaint.app/tapeo/faq#onedrive');
+      };
+      win.on('closed', () => ipcMain.removeListener('consent', onIntro));
       const catchUrl = (e, u) => {
         let x; try { x = new URL(u); } catch { return; }
         if (x.protocol !== 'http:' || x.hostname !== 'localhost' || x.port) return;
@@ -169,7 +180,8 @@ class Tokens {
       win.webContents.on('will-navigate', catchUrl);
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       win.on('closed', () => { if (!done) fail(Object.assign(new Error('Anmeldung abgebrochen'), { code: 'cancel' })); });
-      win.loadURL(url);
+      if (intro) { ipcMain.on('consent', onIntro); win.loadFile(path.join(__dirname, 'consent', 'consent.html')); }
+      else win.loadURL(url);
     });
   }
 }

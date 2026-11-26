@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'self'; script-src 'self'">
+<title>Tapeo – mit OneDrive verbinden</title>
+<link rel="stylesheet" href="consent.css">
+</head>
+<body>
+<main>
+  <header><img src="../../assets/icons/tapeo.png" alt=""><div><h1>Kurz zu OneDrive</h1><p class="sub">Bevor Microsoft gleich fragt</p></div></header>
+  <ol>
+    <li><b>Word, Excel und PowerPoint im Web öffnen nur Dateien aus OneDrive.</b> Darum legt tapeo eine Arbeitskopie deiner Datei in den Ordner „Tapeo“ in deinem OneDrive.</li>
+    <li><b>Deine Datei bleibt das Original.</b> Was du änderst, holt tapeo alle paar Sekunden zurück auf deinen Rechner. Beim Schließen löscht tapeo die Kopie wieder.</li>
+    <li><b>Gleich fragt Microsoft einmal</b>, ob die App „Tapeo“ auf deine Dateien zugreifen darf. Ohne dieses Ja kann tapeo die Kopie weder ablegen noch zurückholen. Microsoft nennt das allgemein „deine Dateien“, tapeo arbeitet nur im Ordner „Tapeo“.</li>
+    <li><b>Kein Umweg über fremde Server:</b> alles läuft direkt zwischen deinem Rechner und Microsoft. Zurücknehmen kannst du die Erlaubnis jederzeit in deinem Microsoft-Konto.</li>
+  </ol>
+  <div class="row"><button id="go" type="button">Weiter zu Microsoft</button><button id="no" type="button" class="quiet">Abbrechen</button><a id="more" href="#">Mehr dazu</a></div>
+</main>
+<script src="consent.js"></script>
+</body>
+</html>
