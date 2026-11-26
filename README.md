@@ -31,6 +31,10 @@ Beim ersten Start legt Tapeo die Starter unter `~/.local/share/applications` an 
 - `tools/make-icons.mjs`: Symbole neu erzeugen (`npm run icons`, braucht `rsvg-convert`)
 - `test/smoke.mjs`: Test ohne Microsoft-Konto (`xvfb-run -a npm test`)
 
+- Bildschirmausschnitt mit Meta + Umschalt + S (`src/snip.js`, Schalter „Ausschnitt“ unter „Wie gewohnt“): KDE eigener kglobalaccel-Befehl `spectacle -rbc` (nimmt das Kürzel einem bisherigen Besitzer, Merkzettel `snip-kde.json`, Aus gibt es zurück), GNOME `<Super><Shift>s` zusätzlich auf `show-screenshot-ui`, sonst nur der Befehl zum selbst Belegen. Test `test/snip.js`
+- Kontokarte mit Kontoart, Abo und OneDrive-Speicher (`src/drive.js`): `/me/drive` und bei Firmen-/Schulkonten `/me/licenseDetails`, nur mit vorhandener OneDrive-Zustimmung, nie interaktiv, höchstens stündlich (`drive.json`). Test `test/drive.js`
+- Update-Abfrage schickt `x-tapeo: <version> <art>` mit; tapaint.app zählt daraus anonym laufende Installationen je Tag (Datenschutz 2a)
+
 ## Offen
 
 - Mit echtem Microsoft-Konto prüfen: Anmeldung, Anzeige „Angemeldet“, alle Kacheln

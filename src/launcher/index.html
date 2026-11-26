@@ -17,7 +17,7 @@
   <section id="tiles" aria-label="Apps"></section>
   <section class="card acc" id="accCard">
     <div class="avatar" id="accAv"><img id="accPic" alt="" hidden><span id="accInit"></span></div>
-    <div class="accTxt"><b id="accName"></b><span id="accMail" class="mut"></span><span id="accSince" class="mut"></span></div>
+    <div class="accTxt"><b id="accName"></b><span id="accMail" class="mut"></span><span id="accSince" class="mut"></span><span id="accKind" class="mut"></span><span class="qbar" id="accQ" hidden><i></i></span><span id="accQt" class="mut small"></span></div>
     <div class="row accBtns">
       <button id="login">Anmelden</button>
       <button id="account" class="quiet small">Konto verwalten</button>
@@ -27,34 +27,47 @@
   <section id="feats" aria-label="Wie gewohnt">
     <h2 class="fhead">Wie gewohnt <span class="mut">· kleine Helfer für alle, die von Windows kommen</span></h2>
     <div class="fgrid">
-      <label class="feat" id="fClip">
+      <div class="feat" id="fClip">
         <span class="fico fc-clip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5" fill="none" stroke="#fff" stroke-width="2"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.3" fill="#fff"/><path d="M8.5 11h7M8.5 14.5h7M8.5 18h4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></span>
         <span class="ftx"><b>Eine Zwischenablage</b><span>Kopiertes gilt überall, Markieren überschreibt nichts.</span></span>
-        <input type="checkbox" id="clip" class="sw">
-        <span class="fhow" id="clipHow"></span>
-      </label>
-      <label class="feat" id="fEmoji">
+        <input type="checkbox" id="clip" class="sw" aria-label="Eine Zwischenablage">
+        <div class="fmore"><p>Linux kennt zwei Zwischenablagen: Was du markierst, landet in einer zweiten, und die mittlere Maustaste fügt das ein. So überschreibt man schnell etwas aus Versehen. Mit diesem Schalter gilt nur noch, was du mit Strg + C kopiert hast, für Strg + V und die mittlere Maustaste gleichermaßen. Ausschalten stellt alles zurück.</p><p class="fhow" id="clipHow"></p></div>
+      </div>
+      <div class="feat" id="fEmoji">
         <span class="fico fc-emoji"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="#fff"/><circle cx="15" cy="10" r="1.3" fill="#fff"/><path d="M8.3 14c1 1.6 2.3 2.4 3.7 2.4s2.7-.8 3.7-2.4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg></span>
         <span class="ftx"><b>Emoji mit Meta + .</b><span>Auswahl öffnen, anklicken, steht sofort im Text.</span></span>
-        <input type="checkbox" id="emoji" class="sw">
-        <span class="fhow" id="emojiHow"></span>
-      </label>
+        <button class="fgear" id="emojiGear" aria-label="Emoji-Board einstellen" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7.4 7.4 0 0 1-2.2 1.3l-.3 2h-4l-.3-2a7.4 7.4 0 0 1-2.2-1.3l-1.9.7-2-3.4 1.6-1.2a7.6 7.6 0 0 1 0-3l-1.6-1.2 2-3.4 1.9.7a7.4 7.4 0 0 1 2.2-1.3l.3-2h4l.3 2a7.4 7.4 0 0 1 2.2 1.3l1.9-.7 2 3.4-1.6 1.2a7.6 7.6 0 0 1 0 3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+        <input type="checkbox" id="emoji" class="sw" aria-label="Emoji mit Meta + .">
+        <div class="fopts" id="emojiOpts" hidden><label class="opt"><span class="ico">📌</span><span class="otx">Emoji-Board bleibt nach dem Einfügen offen (wie die Pinnnadel oben links im Board)</span><input type="checkbox" id="emojiPin" class="sw"></label></div>
+        <div class="fmore"><p>Wie Win + . unter Windows: Meta + . öffnet die Emoji-Auswahl, ein Klick oder Enter setzt das Emoji direkt in den Text, in dem du gerade schreibst. Ausschalten gibt das Kürzel an deine Oberfläche zurück.</p><p class="fhow" id="emojiHow"></p></div>
+      </div>
+      <div class="feat" id="fSnip">
+        <span class="fico fc-snip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="9.5" cy="14.5" r="2" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="14.5" cy="14.5" r="2" fill="none" stroke="#fff" stroke-width="1.7"/><path d="M10.8 13l4.4-5.5M13.2 13L8.8 7.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+        <span class="ftx"><b>Ausschnitt mit Meta + Umschalt + S</b><span>Bereich aufziehen, schon liegt das Bild in der Zwischenablage.</span></span>
+        <input type="checkbox" id="snip" class="sw" aria-label="Ausschnitt mit Meta + Umschalt + S">
+        <div class="fmore"><p>Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo bringt kein eigenes Werkzeug mit, sondern legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche. Ausschalten gibt das Kürzel zurück.</p><p class="fhow" id="snipHow"></p></div>
+      </div>
       <div class="feat" id="fOffice">
         <span class="fico fc-office"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.8h8l4.5 4.5V20a1.6 1.6 0 0 1-1.6 1.6H6A1.6 1.6 0 0 1 4.4 20V4.4A1.6 1.6 0 0 1 6 2.8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M13.8 3v4.6h4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 12.2l1.3 5 1.6-3.6 1.6 3.6 1.3-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span class="ftx"><b>Office-Dateien per Doppelklick</b><span>.docx, .xlsx, .pptx aus dem Dateimanager in Word, Excel, PowerPoint. Gespeichert wird zurück in dieselbe Datei.</span></span>
+        <span class="ftx"><b>Office-Dateien per Doppelklick</b><span>.docx, .xlsx, .pptx öffnen in Word, Excel, PowerPoint.</span></span>
         <input type="checkbox" id="office" class="sw" aria-label="Office-Dateien per Doppelklick">
-        <span class="fhow" id="officeHow"></span>
-        <span class="fid" id="officeId" hidden><input type="text" id="msId" placeholder="Anwendungs-ID (Client), z. B. 1a2b3c4d-…" spellcheck="false" autocomplete="off"><button id="msSave" class="small">Speichern</button></span>
+        <div class="fmore"><p>Ein Doppelklick im Dateimanager öffnet die Datei im passenden Office-Fenster, und deine Änderungen landen wieder in derselben Datei. Dafür legt tapeo, solange das Fenster offen ist, eine Arbeitskopie in deinen OneDrive-Ordner „Tapeo“ und räumt sie danach weg.</p><p class="fhow" id="officeHow"></p><button class="flink" data-url="https://tapaint.app/tapeo/faq#onedrive">Wie das über OneDrive genau funktioniert →</button>
+          <span class="fid" id="officeId" hidden><input type="text" id="msId" placeholder="Anwendungs-ID (Client), z. B. 1a2b3c4d-…" spellcheck="false" autocomplete="off"><button id="msSave" class="small">Speichern</button></span></div>
       </div>
-      <label class="feat" id="fDesk" hidden>
+      <div class="feat" id="fDesk" hidden>
         <span class="fico fc-desk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><rect x="8.5" y="10.5" width="7" height="4.6" rx=".8" fill="#fff"/><path d="M10.5 17h3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg></span>
         <span class="ftx"><b>Ordner „Desktop“</b><span id="deskSub">Der Desktop-Ordner heißt wieder Desktop.</span></span>
-        <input type="checkbox" id="deskdir" class="sw">
-        <span class="fhow" id="deskHow"></span>
-      </label>
+        <input type="checkbox" id="deskdir" class="sw" aria-label="Ordner Desktop">
+        <div class="fmore">
+          <p><b>Was passiert:</b> Der Ordner „<span class="dname">Schreibtisch</span>“ in deinem Persönlichen Ordner wird in „Desktop“ umbenannt, mit allem, was darin liegt. Nichts wird kopiert, verschoben oder gelöscht.</p>
+          <p><b>Damit nichts kaputtgeht:</b> Am alten Ort bleibt eine unsichtbare Verknüpfung „<span class="dname">Schreibtisch</span>“ → „Desktop“. Programme, die noch den alten Pfad kennen, finden so weiter alles. Die Systemeinstellung für den Desktop-Ordner und die Lesezeichen im Dateimanager zieht tapeo mit.</p>
+          <p><b>Was nicht passiert:</b> Dokumente, Bilder, Downloads und alle anderen Ordner bleiben genau, wie sie sind.</p>
+          <p><b>Rückgängig:</b> Schalter aus, und alles ist wie vorher. Unter KDE zeigt der Desktop den neuen Namen ganz erst nach dem nächsten Anmelden.</p>
+          <p class="fhow" id="deskHow"></p>
+        </div>
+      </div>
     </div>
   </section>
-  <p class="tip">Tipp: Kachel anklicken für Öffnen und „Auf dem Desktop“, Doppelklick öffnet sofort.</p>
 </main>
 <main id="settings" hidden>
   <div class="sethead"><button id="back" class="quiet small">← Zurück</button><h2>Einstellungen</h2></div>
@@ -64,11 +77,6 @@
     <label class="opt"><span class="ico">🕘</span><span class="otx">Nach dem Schließen neben der Uhr weiterlaufen</span><input type="checkbox" id="tray" class="sw"></label>
     <p class="hint" id="trayNo" hidden>Deine Oberfläche zeigt keine Symbole im Infobereich. tapeo endet deshalb mit dem Fenster. Unter GNOME hilft die Erweiterung „AppIndicator“.</p>
     <label class="opt"><span class="ico">🚀</span><span class="otx">Beim Anmelden am Rechner im Hintergrund starten</span><input type="checkbox" id="auto" class="sw"></label>
-  </section>
-  <section class="card">
-    <h2>Emoji-Board</h2>
-    <label class="opt"><span class="ico">📌</span><span class="otx">Emoji-Board bleibt nach Schreiben des Emojis geöffnet</span><input type="checkbox" id="emojiPin" class="sw"></label>
-    <p class="hint">Dasselbe wie die Pinnnadel oben links im Emoji-Board (Meta + .).</p>
   </section>
   <section class="card">
     <h2>Programme und Updates</h2>

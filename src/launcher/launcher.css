@@ -104,3 +104,26 @@ input.sw.busy { background:#d9a63a; }
 .fc-clip { --c:#2f9e8f; } .fc-emoji { --c:#f0a830; } .fc-desk { --c:#3b7be0; }
 
 h3.sub { font-size:13px; margin:14px 0 2px; color:var(--mut); font-weight:600; }
+
+/* Kompakte Karten (Merkzettel 26.11.2026): Symbol, Titel, Kurzsatz, Schalter; Klick auf die Karte klappt die Beschreibung auf */
+.feat { grid-template-columns:auto 1fr auto auto; grid-template-rows:auto; align-content:start; }
+.feat .fico { grid-column:1; } .feat .ftx { grid-column:2; } .feat .fgear { grid-column:3; } .feat > input.sw { grid-column:4; }
+.feat .ftx b::after { content:""; display:inline-block; width:6px; height:6px; margin:0 0 2px 7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); opacity:.45; transition:transform .15s; }
+.feat.open .ftx b::after { transform:rotate(-135deg); margin-bottom:-1px; }
+.fmore { grid-column:1 / -1; display:none; gap:6px; padding-top:4px; border-top:1px solid var(--line); margin-top:4px; cursor:default; }
+.feat.open .fmore { display:grid; }
+.fmore p { margin:0; font-size:12.5px; line-height:1.45; color:var(--fg, inherit); } .fmore p.fhow { color:var(--mut); }
+.fmore .dname { font-weight:600; }
+button.fgear { width:30px; height:30px; padding:0; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--mut); display:grid; place-items:center; cursor:pointer; }
+button.fgear:hover { color:inherit; }
+button.fgear[aria-expanded="true"] { background:var(--line); }
+.fopts { grid-column:1 / -1; padding:2px 0 0; } .fopts .opt { font-size:13px; padding:4px 0; }
+button.flink { justify-self:start; padding:0; border:0; background:none; color:var(--acc2, #3b7be0); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
+button.flink:hover { text-decoration:underline; }
+.fc-snip { --c:#d0613f; }
+.feat:has(> input:disabled) { cursor:pointer; } .feat:has(> input:disabled):hover { border-color:var(--acc); }
+.fgrid { align-items:start; }
+.qbar { display:block; height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin-top:4px; max-width:260px; }
+.qbar i { display:block; height:100%; background:#3b7be0; border-radius:3px; } .qbar.warn i { background:#d0613f; }
+#accQt { font-size:12px; }
+#accKind { white-space:normal; overflow:visible; text-overflow:clip; }

@@ -15,7 +15,7 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (what === 'emoji' || what === 'clip' || what === 'deskdir' || what === 'office') toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
+  if (['emoji', 'clip', 'snip', 'deskdir', 'office'].includes(what)) toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
   try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
@@ -78,6 +78,12 @@ function paint(s) {
   $('accName').textContent = s.signedIn ? (nm || 'Angemeldet') : 'Nicht angemeldet';
   $('accMail').textContent = s.signedIn ? (ac && ac.mail ? ac.mail : 'Alle Apps nutzen diese Anmeldung.') : (s.needLogin ? 'Nach der Anmeldung holt Tapeo die Original-Symbole.' : 'Einmal anmelden, dann gilt es für alle Apps.');
   $('accSince').textContent = s.signedIn && ac && ac.since ? 'Angemeldet seit ' + fmtSince(ac.since) : '';
+  // Kontoart, Abo und OneDrive-Speicher (drive.js); privat nur vermutet aus der Speichergröße
+  const dv = (s.signedIn && ac && ac.drive) || {};
+  $('accKind').textContent = dv.kind ? dv.kind + (dv.plan ? ' · ' + (dv.guess ? 'vermutlich ' : '') + dv.plan : '') : '';
+  $('accQ').hidden = !dv.total; $('accQ').classList.toggle('warn', !!dv.warn || (dv.pct || 0) >= 90);
+  if (dv.total) $('accQ').firstElementChild.style.width = Math.max(1.5, dv.pct) + '%';
+  $('accQt').textContent = dv.total ? 'OneDrive: ' + dv.text : '';
   $('login').hidden = s.signedIn;
   $('account').hidden = !s.signedIn;
   $('logout').hidden = !s.signedIn;
@@ -88,6 +94,8 @@ function paint(s) {
   $('auto').closest('.opt').hidden = !s.trayCan;
   $('clip').checked = s.clip; $('clip').disabled = !s.clipInfo.can; $('clipHow').textContent = s.clipInfo.how;
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
+  const sn = s.snipInfo || { can: false, how: '' };
+  $('snip').checked = !!s.snip; $('snip').disabled = !sn.can && !s.snip; $('snipHow').textContent = sn.how;
   const fi = s.fileIcons || [];
   $('fiWord').checked = fi.includes('word'); $('fiExcel').checked = fi.includes('excel'); $('fiPpt').checked = fi.includes('powerpoint');
   const of = s.office || {};
@@ -98,6 +106,7 @@ function paint(s) {
     : (of.on ? 'Beim ersten Öffnen fragt Microsoft einmal nach deiner Zustimmung. Während das Fenster offen ist, liegt eine Arbeitskopie in OneDrive unter „Tapeo“.' : 'Aus: Office-Dateien öffnen mit dem Programm, das du sonst eingestellt hast.');
   const dd = s.deskdir || {};
   $('fDesk').hidden = !dd.show;
+  if (dd.show) for (const n of document.querySelectorAll('#fDesk .dname')) n.textContent = dd.name || 'Schreibtisch';
   if (dd.show) { $('deskdir').checked = !!dd.on; $('deskdir').disabled = !dd.on && !dd.can; $('deskSub').textContent = dd.on ? `„${dd.name}“ heißt jetzt Desktop.` : `„${dd.name}“ wird zu „Desktop“ wie unter Windows.`; $('deskHow').textContent = dd.on ? 'Alte Pfade führen über eine unsichtbare Verknüpfung weiter dorthin.' : (dd.can ? 'Alte Pfade gehen weiter; ausschalten stellt alles zurück.' : dd.why); }
   $('auto').checked = s.autostart;
   $('reicons').hidden = !s.original;
@@ -116,7 +125,7 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast('Abgemeldet. Alle Apps sind jetzt abgemeldet.'); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast('Symbole werden neu geholt …'); });
@@ -190,3 +199,15 @@ for (const id of ['fiWord', 'fiExcel', 'fiPpt']) $(id).addEventListener('change'
   const list = [['fiWord', 'word'], ['fiExcel', 'excel'], ['fiPpt', 'powerpoint']].filter(([i]) => $(i).checked).map(([, a]) => a);
   try { res(await window.tapeo.fileIcons(list)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
 });
+
+// Karten „Wie gewohnt“: Klick auf die Karte (nicht auf Schalter, Knöpfe, Felder) klappt die Beschreibung auf.
+for (const f of document.querySelectorAll('.feat')) {
+  f.addEventListener('click', e => {
+    if (e.target.closest('input, button, a, label, .fmore, .fopts')) return;
+    f.classList.toggle('open');
+  });
+}
+// Zahnrad am Emoji: Anpinnen (Merkzettel 26.11.2026: aus den allgemeinen Einstellungen hierher)
+$('emojiGear').addEventListener('click', () => { const o = $('emojiOpts'), on = o.hidden; o.hidden = !on; $('emojiGear').setAttribute('aria-expanded', String(on)); });
+// Erklärungen auf tapaint.app im Standardbrowser
+for (const b of document.querySelectorAll('.flink[data-url]')) b.addEventListener('click', () => window.tapeo.ext(b.dataset.url));

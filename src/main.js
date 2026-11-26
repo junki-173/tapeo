@@ -15,6 +15,8 @@ const desk = require('./desktop');
 const comfort = require('./comfort');
 const account = require('./account');
 const emojikey = require('./emojikey');
+const snip = require('./snip');
+const drive = require('./drive');
 const updater = require('./updater');
 const deskdir = require('./deskdir');
 const systheme = require('./systheme');
@@ -444,7 +446,7 @@ async function runLauncher() {
   };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     account: shared.signedIn() ? accountView() : null,
     fileIcons: (() => { try { return require('./fileicons').active(); } catch { return []; } })(),
@@ -456,7 +458,15 @@ async function runLauncher() {
   const accountView = () => {
     const a = account.read(BASE) || {}, f = account.files(BASE).png;
     let pic = null; try { if (a.pic) pic = 'file://' + f + '?' + Math.round(fs.statSync(f).mtimeMs); } catch {}
-    return { name: a.name || '', mail: a.mail || '', pic, since: cfg.loginAt || null };
+    return { name: a.name || '', mail: a.mail || '', pic, since: cfg.loginAt || null, drive: drive.view(drive.read(BASE), isMsa()) };
+  };
+  // OneDrive-Speicher und Kontoart (drive.js): nur mit vorhandener Zustimmung, nie mit Anmeldefenster, höchstens stündlich.
+  let driveBusy = false;
+  const refreshDrive = async force => {
+    if (driveBusy || !shared.signedIn() || !od.clientId(BASE)) return;
+    driveBusy = true;
+    try { odTokens = odTokens || new od.Tokens(BASE); odGraph = odGraph || new od.Graph(odTokens); await drive.refresh(BASE, odGraph, { force }); }
+    catch (e) { log('OneDrive-Speicher:', e.message); } finally { driveBusy = false; send(); }
   };
   let accBusy = false;
   const refreshAccount = async force => {
@@ -465,6 +475,7 @@ async function runLauncher() {
     if (!force && a && Date.now() - (a.checked || 0) < 864e5) return;
     accBusy = true;
     try { await account.fetchAccount(BASE, { msa: isMsa(), ua: cleanUA }); } finally { accBusy = false; send(); }
+    refreshDrive(force);
   };
 
   // Erst das Fenster, dann der Abgleich: der Start hängt nie an der Anmeldedatei.
@@ -484,7 +495,7 @@ async function runLauncher() {
   };
 
   const msInside = catalog.insideFor({ url: 'https://www.office.com/', sync: true });
-  ipcMain.handle('state', () => state());
+  ipcMain.handle('state', () => { refreshDrive(); return state(); });
   ipcMain.handle('open', (_e, id) => { if (APPS.some(a => a.id === id)) startApp(id); });
   ipcMain.handle('login', () => {
     if (loginWin && !loginWin.isDestroyed()) return loginWin.focus();
@@ -505,7 +516,7 @@ async function runLauncher() {
   ipcMain.handle('logout', async () => {
     try { await session.defaultSession.clearStorageData(); } catch (e) { log(e.message); }
     try { fs.unlinkSync(msaMark()); } catch {}
-    account.clear(BASE); cfg.loginAt = null; save();
+    account.clear(BASE); drive.clear(BASE); cfg.loginAt = null; save();
     const epoch = await shared.logout();
     fs.writeFileSync(epochFile, String(epoch));
     send();
@@ -608,6 +619,12 @@ async function runLauncher() {
         if (on && !cfg.fileIconsSet) { cfg.fileIconsSet = true; save(); try { fileIcons(['word', 'excel', 'powerpoint']); } catch {} } } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
       send(); return r;
     }
+    if (what === 'snip') {
+      const ok = on ? await snip.on() : (await snip.off(), true);
+      cfg.snip = !!(on && ok); save(); send();
+      if (on && !ok) return { ok: false, msg: snip.info().how };
+      return { ok: true, msg: on ? 'Läuft. Meta + Umschalt + S schneidet einen Bereich aus.' : 'Aus. Das Kürzel gehört wieder deiner Oberfläche.' };
+    }
     if (what === 'deskdir') {
       let r; try { r = on ? deskdir.on(BASE) : deskdir.off(BASE); } catch (e) { log('Desktop-Ordner:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
       log('Desktop-Ordner', on ? 'an' : 'aus', JSON.stringify(r));
@@ -644,6 +661,8 @@ async function runLauncher() {
       original: on ? 'Original-Symbole werden geholt …' : 'Tapsi-Symbole sind zurück.',
     }[what] };
   });
+  // Links aus dem Launcher (Erklärungen auf tapaint.app) im Standardbrowser, nur eigene Seiten.
+  ipcMain.handle('ext', (_e, u) => { if (/^https:\/\/tapaint\.app\/[\w\-./#?=]*$/.test(String(u))) shell.openExternal(u); });
   // Office-Dateien mit Office-Symbol im Dateimanager (fileicons.js): Original-Symbol, wenn geholt, sonst Tapsi.
   const fileIconOf = a => fs.existsSync(ownIcon(a)) ? ownIcon(a) : (integrate.iconFile(a) || path.join(ICONS, 'web.png'));
   const fileIcons = list => require('./fileicons').apply(list, fileIconOf);

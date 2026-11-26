@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('tapeo', {
   integrate: (what, on) => ipcRenderer.invoke('integrate', what, on),
   desk: (id, on) => ipcRenderer.invoke('desk', id, on),
   msclient: id => ipcRenderer.invoke('msclient', id),
+  ext: url => ipcRenderer.invoke('ext', url),
   fileIcons: list => ipcRenderer.invoke('fileicons', list),
   welcome: orig => ipcRenderer.invoke('welcome', orig),
   reicons: () => ipcRenderer.invoke('reicons'),

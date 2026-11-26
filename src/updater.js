@@ -96,7 +96,8 @@ class Updater {
   }
 
   async info(id) {
-    const r = await net.fetch(BASE_URL() + SRC[id], { cache: 'no-store' });
+    /* Kennung für die anonyme Zählung laufender Installationen (nur Version und Art, keine Gerätekennung; Datenschutz 2a) */
+    const r = await net.fetch(BASE_URL() + SRC[id], { cache: 'no-store', headers: { 'x-tapeo': String(this.version || '0').replace(/[^\w.-]/g, '').slice(0, 24) + ' ' + (this.self() ? 'appimage' : (this.pkg() || 'dev')) } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const m = await r.json();
