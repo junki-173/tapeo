@@ -150,7 +150,11 @@ const epochFile = path.join(PROFILE, 'tapeo-epoch');
 function startApp(id, extra = []) {
   const local = id === 'tapaint' && updater.localTapaint(BASE);
   if (local) {
-    const c = spawn(local, [], { detached: true, stdio: 'ignore', env: updater.cleanEnv() });
+    // Auf jeder Distribution startbar: ohne FUSE 2 (Ubuntu ab 22.04 …) entpackt sich das AppImage selbst; wo AppArmor
+    // unprivilegierte Namensräume sperrt (Ubuntu ab 24.04), startet ein Electron-AppImage nur ohne Chromium-Sandbox.
+    const env = updater.cleanEnv();
+    if (!fuseOk()) env.APPIMAGE_EXTRACT_AND_RUN = '1';
+    const c = spawn(local, usernsBlocked() ? ['--no-sandbox'] : [], { detached: true, stdio: 'ignore', env });
     c.on('error', e => log('Start von tapaint fehlgeschlagen:', e.message));
     log('starte tapaint (Programm)', local); c.unref(); return;
   }
@@ -737,6 +741,11 @@ async function runEmoji() {
 if (ME) runApp(); else if (EMOJI) runEmoji(); else if (!APP_ID) runLauncher();
 
 // FUSE 2 für AppImages (Typ 2 braucht fusermount und libfuse.so.2); ohne entpackt die Laufzeit sich selbst.
+function usernsBlocked() {
+  try { if (fs.readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1') return true; } catch {}
+  try { if (fs.readFileSync('/proc/sys/kernel/unprivileged_userns_clone', 'utf8').trim() === '0') return true; } catch {}
+  return false;
+}
 function fuseOk() {
   const has = f => { try { fs.accessSync(f); return true; } catch { return false; } };
   const lib = ['/usr/lib/libfuse.so.2', '/usr/lib64/libfuse.so.2', '/lib/x86_64-linux-gnu/libfuse.so.2', '/usr/lib/x86_64-linux-gnu/libfuse.so.2'].some(has);

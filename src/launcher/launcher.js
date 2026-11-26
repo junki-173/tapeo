@@ -132,7 +132,7 @@ function paintUpd(s) {
   $('uTapeoVer').textContent = t.version;
   const tNew = t.latest && newer(t.latest, t.ready || t.version);
   let tx;
-  if (!t.canSelf) tx = 'Diese Fassung läuft nicht als AppImage und aktualisiert sich nicht selbst.';
+  if (!t.canSelf) tx = tNew ? `Version ${t.latest} ist da. Als Paket installiert: die neue Fassung gibt es auf tapaint.app/tapeo.` : 'Als Paket installiert (.deb/.rpm): neue Fassungen gibt es auf tapaint.app/tapeo.';
   else if (t.busy === 'download') tx = `Lädt Version ${t.latest || ''} … ${t.pct || 0} %`;
   else if (t.ready) tx = `Version ${t.ready} ist installiert und gilt ab dem nächsten Start.`;
   else if (t.error) tx = t.error;
