@@ -100,7 +100,7 @@ async function round(name, extraEnv) {
   mkdirSync(join(home, 'cfg'), { recursive: true });
   writeFileSync(join(home, 'cfg', 'config.json'), JSON.stringify({ welcomed: true, tray: false }));
   const inst = join(home, 'install.sh'), got = join(home, 'got.txt');
-  writeFileSync(inst, `#!/bin/sh\nsha256sum "$1" > "${got}"\n`, { mode: 0o755 });
+  writeFileSync(inst, `#!/bin/sh\nsha256sum "$1" > "${got}.tmp" && mv "${got}.tmp" "${got}"\n`, { mode: 0o755 }); /* erst fertig schreiben, dann umbenennen: sonst las der Test manchmal eine leere Datei */
   const env = { ...process.env, TAPEO_TEST_HOME: join(home, 'cfg'), TAPEO_TEST_DATA: join(home, 'data'), TAPEO_UPDATE_BASE: BASEURL, TAPEO_NO_INTEGRATE: '1', TAPEO_TEST_PKG: 'deb', TAPEO_TEST_PKG_CMD: inst };
   delete env.APPIMAGE;
   let p = spawn(electron, [root, ...flags], { env, stdio: ['ignore', 'inherit', 'inherit'] });
