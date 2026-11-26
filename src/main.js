@@ -81,33 +81,55 @@ const saveDirFor = w => {
   try { const d = fs.readFileSync(lastDirFile(), 'utf8').trim(); if (d && fs.existsSync(d)) return d; } catch {}
   return app.getPath('downloads');
 };
+function freePath(dir, name) {
+  const ext = path.extname(name), stem = path.basename(name, ext);
+  let f = path.join(dir, name);
+  for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${stem} (${i})${ext}`);
+  return f;
+}
+function moveFile(from, to) {
+  try { fs.renameSync(from, to); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(from, to); fs.unlinkSync(from); }
+}
+// Der Download läuft sofort in eine Zwischendatei, die Frage „wohin?“ läuft daneben; am Ende wird verschoben.
+// So hängt nichts mehr an Fenstern, die Office gleich wieder schließt, und nichts wartet in der Download-Routine auf
+// einen Dialog (Seb, 26.11.2026: mit dem blockierenden Dialog kam weiter kein Dialog und keine Datei).
 function downloads() {
-  session.defaultSession.on('will-download', (e, item, wc) => {
-    const name = item.getFilename() || 'download';
+  const tmpDir = path.join(BASE, 'downloads-tmp');
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  session.defaultSession.on('will-download', (_e, item, wc) => {
+    const name = path.basename(item.getFilename() || 'download');
     const src = winOf(wc), home = homeOf(wc);
-    let target;
-    if (process.env.TAPEO_TEST_SAVE) target = process.env.TAPEO_TEST_SAVE === 'cancel' ? undefined : path.join(process.env.TAPEO_TEST_SAVE, name);
+    let from = ''; try { from = new URL(item.getURL()).hostname; } catch {}
+    log('Download beginnt', name, from);
+    const tmp = path.join(tmpDir, Date.now() + '-' + Math.floor(Math.random() * 1e6) + '-' + name);
+    try { fs.mkdirSync(tmpDir, { recursive: true }); } catch {}
+    item.setSavePath(tmp);
+    const done = new Promise(ok => item.once('done', (_e2, state) => ok(state)));
+    const t0 = Date.now();
+    let ask;
+    if (process.env.TAPEO_TEST_SAVE) ask = Promise.resolve(process.env.TAPEO_TEST_SAVE === 'cancel' ? null : path.join(process.env.TAPEO_TEST_SAVE, name));
     else {
-      const parent = home && home.isVisible() ? home : undefined;
-      if (parent) parent.focus();
-      target = dialog.showSaveDialogSync(parent, { title: 'Speichern unter', defaultPath: path.join(saveDirFor(home), name), buttonLabel: 'Speichern',
-        properties: ['createDirectory', 'showOverwriteConfirmation'] });
+      const parent = home && !home.isDestroyed() && home.isVisible() ? home : undefined;
+      const opts = { title: 'Speichern unter', defaultPath: path.join(saveDirFor(home), name), buttonLabel: 'Speichern', properties: ['createDirectory', 'showOverwriteConfirmation'] };
+      ask = (parent ? dialog.showSaveDialog(parent, opts) : dialog.showSaveDialog(opts))
+        .then(r => (r.canceled || !r.filePath ? null : r.filePath), e => { log('Speichern-Dialog:', e.message); return undefined; });
     }
-    // Hilfsfenster, das nur für den Download aufging (nichts darin geladen): zu.
-    if (src && src !== home) {
-      let u = ''; try { u = wc.getURL(); } catch {}
-      if (!u || u === 'about:blank' || u === item.getURL()) setTimeout(() => { if (!src.isDestroyed()) src.destroy(); }, 100);
-    }
-    if (!target) { log('Download abgebrochen', name); e.preventDefault(); return; }
-    item.setSavePath(target);
-    item.once('done', (_e2, state) => {
-      const file = item.getSavePath();
-      log('Download', state, file);
-      if (state !== 'completed') return;
-      try { fs.writeFileSync(lastDirFile(), path.dirname(file)); } catch {}
+    Promise.all([done, ask]).then(([state, target]) => {
+      // Hilfsfenster, das nur für den Download aufging: zu.
+      if (src && src !== home && !src.isDestroyed() && !src.isVisible()) src.destroy();
+      const drop = () => { try { fs.unlinkSync(tmp); } catch {} };
+      if (state !== 'completed') { log('Download', state, name); return drop(); }
+      let fallback = false;
+      // Kein Ziel, obwohl niemand so schnell abbrechen kann: der Dialog kam gar nicht. Dann nicht verlieren,
+      // sondern in den vorgeschlagenen Ordner legen und Bescheid sagen.
+      if (!target && (target === undefined || Date.now() - t0 < 700) && !process.env.TAPEO_TEST_SAVE) { target = freePath(saveDirFor(home), name); fallback = true; log('Speichern-Dialog kam nicht, lege ab unter', target); }
+      if (!target) { log('Download verworfen (abgebrochen)', name); return drop(); }
+      try { moveFile(tmp, target); } catch (e) { log('Download ablegen:', e.message); drop(); return; }
+      log('Download gespeichert', target);
+      try { fs.writeFileSync(lastDirFile(), path.dirname(target)); } catch {}
       if (!Notification.isSupported()) return;
-      const n = new Notification({ title: 'Gespeichert', body: file.replace(require('node:os').homedir(), '~'), icon: iconOf(ME ? ME.id : 'tapeo'), silent: true });
-      n.on('click', () => shell.showItemInFolder(file));
+      const n = new Notification({ title: fallback ? 'Gespeichert (ohne Nachfrage)' : 'Gespeichert', body: target.replace(require('node:os').homedir(), '~'), icon: iconOf(ME ? ME.id : 'tapeo'), silent: !fallback });
+      n.on('click', () => shell.showItemInFolder(target));
       n.show();
     });
   });
@@ -366,7 +388,7 @@ async function runLauncher() {
   };
   const state = () => ({
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiInfo: emojikey.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     account: shared.signedIn() ? accountView() : null,
     fileIcons: (() => { try { return require('./fileicons').active(); } catch { return []; } })(),
@@ -512,12 +534,17 @@ async function runLauncher() {
   // Emoji-Fenster vorbereitet im laufenden tapeo, Meta + . zeigt es über D-Bus (emojiwin.js, emojihost.js).
   let emojiUi = null;
   const startEmoji = () => {
-    if (!emojiUi) { try { emojiUi = require('./emojiwin').create({ base: BASE, icon: iconOf('tapeo'), theme: systheme.apply }); } catch (e) { log('Emoji-Fenster:', e.message); } }
-    require('./emojihost').serve(BASE, () => emojiUi && emojiUi.show());
+    if (!emojiUi) { try { emojiUi = require('./emojiwin').create({ base: BASE, icon: iconOf('tapeo'), theme: systheme.apply, onPin: () => send() }); } catch (e) { log('Emoji-Fenster:', e.message); } }
+    require('./emojihost').serve(BASE, () => emojiUi && emojiUi.show(), id => emojiUi && emojiUi.setPrev(id))
+      .then(ok => { if (ok && desk.kde() && !process.env.TAPEO_TEST_HOME) require('./kwin').track(require('./emojiwin').TITLE); });
   };
   if (process.env.TAPEO_TEST_EMOJIWIN) setTimeout(() => { startEmoji(); setTimeout(() => emojiUi.show(), 800); }, 500);
   ipcMain.handle('integrate', async (_e, what, on) => {
     // Antwortet mit einer kurzen Rückmeldung für den Launcher ("Läuft", "Aus", oder warum es nicht ging).
+    if (what === 'emojiPin') {
+      require('./emojichrome').setPin(BASE, !!on); if (emojiUi) emojiUi.showPin(!!on); send();
+      return { ok: true, msg: on ? 'Das Emoji-Board bleibt nach dem Einfügen offen.' : 'Das Emoji-Board schließt nach dem Einfügen.' };
+    }
     if (what === 'office') {
       if (on && !od.clientId(BASE)) { send(); return { ok: false, msg: 'Erst die Anwendungs-ID von Microsoft eintragen.' }; }
       let r; try { integ(); r = on ? require('./mimedefault').on(BASE) : require('./mimedefault').off(BASE);
@@ -636,6 +663,7 @@ async function runLauncher() {
   app.on('before-quit', e => {
     quitting = true;
     comfort.stopClip();
+    if (emojiUi && desk.kde()) require('./kwin').untrack();
     if (saved) return;
     e.preventDefault(); saved = true;
     Promise.race([shared.flush(), new Promise(ok => setTimeout(ok, 2000))]).finally(() => app.quit());

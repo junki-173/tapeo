@@ -16,12 +16,12 @@ const TITLE = 'Tapeo Emoji';
 const W = 380, H = 440;
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 
-function create({ base, icon, theme }) {
+function create({ base, icon, theme, onPin }) {
   const recentFile = path.join(base, 'emoji-recent.json');
   const readRecent = () => { try { return JSON.parse(fs.readFileSync(recentFile, 'utf8')); } catch { return []; } };
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'emoji', 'data.json'), 'utf8'));
-  let win = null, busy = false, readyOk = false;
-  const bar = chrome.wire(() => win, { base, onClose: () => hide() });
+  let win = null, busy = false, readyOk = false, prevWin = null;
+  const bar = chrome.wire(() => win, { base, onClose: () => hide(), onPin });
   const make = () => {
     win = new BrowserWindow({ width: W, height: H, minWidth: 300, minHeight: 260, frame: false, resizable: true, alwaysOnTop: true, skipTaskbar: true, show: false,
       title: TITLE, icon, backgroundColor: '#f3f3f4',
@@ -49,15 +49,19 @@ function create({ base, icon, theme }) {
       try { fs.writeFileSync(recentFile, JSON.stringify(recent)); } catch {}
       const prev = await clip.read();
       await clip.write(ch);
-      hide();
+      // KDE: genau das Fenster nach vorn holen, in dem vorher getippt wurde (kwin.track meldet es), dann einfügen.
+      // Angepinnt bleibt das Emoji-Fenster dabei einfach stehen (Seb, 26.11.2026: kein Schließen und Wiederöffnen).
+      const pin = bar.pinned(), viaKwin = desk.kde() && prevWin && !process.env.TAPEO_TEST_INJECT;
+      if (!pin || !viaKwin) hide();
+      if (viaKwin) await require('./kwin').activateId(prevWin);
       await wait(desk.wayland() ? 90 : 60);
       const ok = process.env.TAPEO_TEST_INJECT ? true : await inject.keeper(base).keys([inject.KEY.ctrl, inject.KEY.v]).catch(e => { log('Emoji:', e.message); return false; });
-      log('Emoji', ok ? 'eingefügt' : 'nur kopiert', (Date.now() - t0) + ' ms');
+      log('Emoji', ok ? 'eingefügt' : 'nur kopiert', viaKwin ? 'in ' + prevWin : '', (Date.now() - t0) + ' ms');
       if (process.env.TAPEO_TEST_EMOJI_OUT) fs.writeFileSync(process.env.TAPEO_TEST_EMOJI_OUT, JSON.stringify({ ch, how: ok ? 'paste' : 'clipboard', clip: await clip.read() }));
       // Zurücklegen erst, wenn das Programm das Emoji sicher abgeholt hat.
       if (ok && prev) setTimeout(async () => { if (await clip.read() === ch) await clip.write(prev); }, 600);
-      // Angepinnt: nach dem Einfügen wieder zeigen, ohne dem Programm den Fokus zu nehmen.
-      if (bar.pinned()) setTimeout(() => { if (win && !win.isDestroyed()) win.showInactive(); }, 250);
+      // Angepinnt ohne KWin: nach dem Einfügen wieder zeigen, ohne dem Programm den Fokus zu nehmen.
+      if (pin && !viaKwin) setTimeout(() => { if (win && !win.isDestroyed()) win.showInactive(); }, 250);
     } finally { busy = false; }
   });
   make();
@@ -82,6 +86,8 @@ function create({ base, icon, theme }) {
       if (!process.env.TAPEO_TEST_INJECT) inject.keeper(base).open().catch(e => log('Fernsteuerung:', e.message));
     },
     win: () => win,
+    setPrev(id) { prevWin = id; },
+    showPin: on => bar.show(on),
   };
 }
 

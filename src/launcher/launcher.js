@@ -105,6 +105,7 @@ function paint(s) {
   if (s.welcome && !$('wPrev').childElementCount) for (const u of (s.tapsi || []).slice(0, 8)) { const i = document.createElement('img'); i.src = u; i.alt = ''; $('wPrev').appendChild(i); }
   $('wlogo').src = s.logo;
   $('orig').checked = s.original;
+  $('emojiPin').checked = !!s.emojiPin;
   $('ver').textContent = 'Version ' + s.version;
   paintUpd(s);
   $('logo').src = s.logo;
@@ -115,7 +116,7 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast('Abgemeldet. Alle Apps sind jetzt abgemeldet.'); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast('Symbole werden neu geholt …'); });

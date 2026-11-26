@@ -26,21 +26,24 @@ function deco() {
 }
 
 // getWin: liefert das aktuelle Fenster (es kann neu angelegt werden); onClose: was „Schließen“ tut.
-function wire(getWin, { base, onClose }) {
-  const file = path.join(base, 'emoji-ui.json');
-  let ui = {}; try { ui = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-  const save = () => { try { fs.writeFileSync(file, JSON.stringify(ui)); } catch {} };
+const uiFile = base => path.join(base, 'emoji-ui.json');
+// Immer frisch aus der Datei: der Schalter steht auch in den Einstellungen des Launchers (anderer Prozess möglich).
+const getPin = base => { try { return !!JSON.parse(fs.readFileSync(uiFile(base), 'utf8')).pin; } catch { return false; } };
+const setPin = (base, on) => { try { fs.writeFileSync(uiFile(base), JSON.stringify({ pin: !!on })); } catch {} };
+
+function wire(getWin, { base, onClose, onPin }) {
   const send = (ch, v) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, v); };
-  ipcMain.handle('emoji-deco', () => { const w = getWin(); return { ...deco(), pin: !!ui.pin, max: !!(w && w.isMaximized()) }; });
+  ipcMain.handle('emoji-deco', () => { const w = getWin(); return { ...deco(), pin: getPin(base), max: !!(w && w.isMaximized()) }; });
   ipcMain.handle('emoji-win', (_e, what) => {
     const w = getWin(); if (!w || w.isDestroyed()) return;
     if (what === 'min') w.minimize();
     else if (what === 'max') { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
     else if (what === 'close') onClose();
-    else if (what === 'pin') { ui.pin = !ui.pin; save(); return ui.pin; }
+    else if (what === 'pin') { const on = !getPin(base); setPin(base, on); if (onPin) onPin(on); return on; }
   });
   return {
-    pinned: () => !!ui.pin,
+    pinned: () => getPin(base),
+    show: on => send('emoji-state', { pin: !!on }),
     attach(w) {
       w.on('maximize', () => send('emoji-state', { max: true }));
       w.on('unmaximize', () => send('emoji-state', { max: false }));
@@ -53,4 +56,4 @@ function wire(getWin, { base, onClose }) {
   };
 }
 
-module.exports = { wire, deco };
+module.exports = { wire, deco, getPin, setPin };

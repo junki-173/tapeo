@@ -112,12 +112,12 @@
     const setMax = on => { document.body.classList.toggle('max', on); const b = box.querySelector('.max'); if (b) { b.querySelector('path').setAttribute('d', on ? glyph.restore : glyph.max); b.title = on ? 'Wiederherstellen' : 'Maximieren'; } };
     setMax(d.max);
     const pin = $('pin');
-    const setPin = on => { pin.classList.toggle('on', on); pin.setAttribute('aria-pressed', String(on)); pin.title = on ? 'Angepinnt: bleibt offen (Klick löst)' : 'Anpinnen: bleibt nach der Auswahl offen'; };
+    const setPin = on => { pin.classList.toggle('on', on); pin.setAttribute('aria-pressed', String(on)); };
     setPin(d.pin);
     pin.tabIndex = -1;
     pin.addEventListener('click', async () => { setPin(await window.emoji.win('pin')); $('q').focus(); });
     $('bar').addEventListener('dblclick', e => { if (!e.target.closest('button')) window.emoji.win('max'); });
-    window.emoji.onState(st => { if ('max' in st) setMax(st.max); if ('active' in st) document.body.classList.toggle('inactive', !st.active); });
+    window.emoji.onState(st => { if ('max' in st) setMax(st.max); if ('pin' in st) setPin(st.pin); if ('active' in st) document.body.classList.toggle('inactive', !st.active); });
   }
   window.emoji.ready();
 })();
