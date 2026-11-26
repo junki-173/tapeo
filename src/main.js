@@ -100,7 +100,11 @@ function downloads() {
     const name = path.basename(item.getFilename() || 'download');
     const src = winOf(wc), home = homeOf(wc);
     let from = ''; try { from = new URL(item.getURL()).hostname; } catch {}
-    log('Download beginnt', name, from);
+    // Selbst nachgeladen, aber es war doch eine Seite und kein Download: still verwerfen.
+    const urls = item.getURLChain ? item.getURLChain() : [item.getURL()];
+    if (urls.some(u => refetch.has(u)) && /text\/html/.test(item.getMimeType() || '')) { log('Nachgeladen war eine Seite, verworfen'); item.cancel(); return; }
+    log('Download beginnt', name, from, src && src !== home ? '(Hilfsfenster)' : '');
+    if (src && src.tapeoDl) src.tapeoDl(1);
     const tmp = path.join(tmpDir, Date.now() + '-' + Math.floor(Math.random() * 1e6) + '-' + name);
     try { fs.mkdirSync(tmpDir, { recursive: true }); } catch {}
     item.setSavePath(tmp);
@@ -116,7 +120,8 @@ function downloads() {
     }
     Promise.all([done, ask]).then(([state, target]) => {
       // Hilfsfenster, das nur für den Download aufging: zu.
-      if (src && src !== home && !src.isDestroyed() && !src.isVisible()) src.destroy();
+      if (src && src.tapeoDl) src.tapeoDl(-1);
+      if (src && src !== home && !src.isDestroyed() && !src.isVisible()) { src.tapeoForce = true; src.destroy(); }
       const drop = () => { try { fs.unlinkSync(tmp); } catch {} };
       if (state !== 'completed') { log('Download', state, name); return drop(); }
       let fallback = false;
@@ -177,6 +182,68 @@ function startApp(id, extra = []) {
   child.unref();
 }
 
+// Adresse fürs Protokoll: nur Host und Pfad (keine Tokens aus der Abfrage).
+const short = u => { try { const x = new URL(u); return x.protocol === 'blob:' || x.protocol === 'data:' ? x.protocol : x.host + x.pathname.slice(0, 80); } catch { return String(u).slice(0, 40); } };
+// Fenster, die eine Seite selbst öffnet (Herunterladen, Teilen, Hilfe …). Seb, 26.11.2026: „Kopie herunterladen“
+// tat nichts, im Protokoll kam nie ein Download an. Office öffnet dafür ein Fenster und schließt es per Skript
+// gleich wieder; ging das Schließen schneller als die Antwort des Servers, wurde der Download nie gestartet.
+// Jetzt: unsichtbar öffnen, Schließen durch die Seite abfangen, solange dort noch etwas lädt oder ein Download
+// läuft (höchstens 60 s), zeigen erst, wenn eine echte Seite fertig geladen ist. Alles mit Protokoll.
+const refetch = new Set();
+function guardOpen(wc, win, inside, icon, title) {
+  wc.setWindowOpenHandler(({ url: u, disposition }) => {
+    if (inside(u) || u === 'about:blank' || !u) { log('Fenster öffnet:', short(u) || 'leer', disposition || ''); return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, title, show: false } }; }
+    log('Fenster öffnet außen:', short(u));
+    if (/^https?:/.test(u)) shell.openExternal(u);
+    return { action: 'deny' };
+  });
+  wc.on('did-create-window', w => {
+    w.tapeoOpener = win.tapeoOpener || win;
+    const c = w.webContents;
+    c.setUserAgent(cleanUA(c.getUserAgent()));
+    const t0 = Date.now();
+    let loading = false, dl = 0, last = '', shown = false, gotDl = false;
+    w.tapeoDl = d => { dl += d; gotDl = true; };
+    c.on('did-navigate', (_e, u) => { if (u && u !== 'about:blank') shown = true; });
+    c.on('did-start-navigation', (_e, u, inPage, main) => { if (main && !inPage) { loading = true; last = u; log('Hilfsfenster lädt:', short(u)); } });
+    c.on('will-redirect', (_e, u) => { last = u; log('Hilfsfenster weiter nach:', short(u)); });
+    // Schließt die Seite das Fenster per Skript, lässt sich das nicht aufhalten (Electron schließt dann sofort).
+    // Lud es da noch und kam kein Download: dieselbe Adresse selbst laden, als Download über das Dokument-Fenster.
+    w.on('closed', () => {
+      if (w.tapeoForce || shown || gotDl || !last || !/^https?:/.test(last) || Date.now() - t0 > 60000) return;
+      const home = w.tapeoOpener;
+      if (!home || home.isDestroyed()) return;
+      log('Hilfsfenster zu, bevor der Download kam: lade selbst', short(last));
+      refetch.add(last);
+      setTimeout(() => refetch.delete(last), 120000);
+      try { home.webContents.downloadURL(last); } catch (e) { log('Selbst laden:', e.message); }
+    });
+    c.on('did-fail-load', (_e, code, desc, u, main) => { if (main) { loading = false; if (code !== -3) log('Hilfsfenster lädt nicht:', code, desc, short(u)); } });
+    c.on('did-stop-loading', () => { loading = false; });
+    c.on('did-finish-load', () => {
+      const u = c.getURL();
+      if (!w.isDestroyed() && !w.isVisible() && u && u !== 'about:blank' && !w.tapeoClosing) w.show();
+    });
+    w.on('close', e => {
+      if (w.tapeoForce) return;
+      if ((loading || dl > 0) && Date.now() - t0 < 60000) {
+        e.preventDefault(); w.tapeoClosing = true; w.hide();
+        log('Hilfsfenster: Schließen aufgeschoben', loading ? '(lädt noch)' : '(Download läuft)');
+        const tryClose = () => { if (w.isDestroyed()) return; if ((loading || dl > 0) && Date.now() - t0 < 60000) return setTimeout(tryClose, 500); w.tapeoForce = true; w.destroy(); };
+        setTimeout(tryClose, 500);
+      }
+    });
+    // Nie unsichtbar liegen bleiben: nach 60 s zeigen, wenn eine Seite drin ist, sonst schließen.
+    setTimeout(() => {
+      if (w.isDestroyed() || w.isVisible() || dl > 0) return;
+      const u = c.getURL();
+      w.tapeoForce = true;
+      if (!u || u === 'about:blank' || w.tapeoClosing) w.destroy(); else w.show();
+    }, 60000);
+    guardOpen(c, w, inside, icon, title);
+  });
+}
+
 // Fenster für Webseiten (App-Fenster und Anmeldefenster des Launchers).
 function webWindow(url, title, icon, inside, msaUrl) {
   const win = new BrowserWindow({
@@ -191,23 +258,8 @@ function webWindow(url, title, icon, inside, msaUrl) {
   win.on('page-title-updated', (e, t) => { e.preventDefault(); win.setTitle(t && t !== title ? `${t} – ${title}` : title); });
   // Fenster, die die Seite selbst öffnet, erst zeigen, wenn etwas darin steht: Office öffnet zum Herunterladen ein
   // Fenster, das nie etwas zeigt (Seb, 26.11.2026: „kurz ein leeres OneDrive-Fenster“).
-  wc.setWindowOpenHandler(({ url: u }) => {
-    if (inside(u) || u === 'about:blank' || !u) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, title, show: false } };
-    if (/^https?:/.test(u)) shell.openExternal(u);
-    return { action: 'deny' };
-  });
-  wc.on('will-navigate', (e, u) => { if (!inside(u)) { e.preventDefault(); if (/^https?:/.test(u)) shell.openExternal(u); } });
-  wc.on('did-create-window', w => {
-    w.tapeoOpener = win;
-    w.webContents.setUserAgent(cleanUA(w.webContents.getUserAgent()));
-    w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); });
-    // Nie unsichtbar liegen bleiben: nach 8 s zeigen, wenn eine Seite drin ist, sonst schließen.
-    setTimeout(() => {
-      if (w.isDestroyed() || w.isVisible()) return;
-      let u = ''; try { u = w.webContents.getURL(); } catch {}
-      if (!u || u === 'about:blank') w.destroy(); else w.show();
-    }, 8000);
-  });
+  guardOpen(wc, win, inside, icon, title);
+  wc.on('will-navigate', (e, u) => { if (!inside(u)) { e.preventDefault(); log('Seite will nach außen:', short(u)); if (/^https?:/.test(u)) shell.openExternal(u); } });
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown') return;
     if (i.key === 'F5' || (i.control && i.key.toLowerCase() === 'r')) { wc.reload(); e.preventDefault(); }

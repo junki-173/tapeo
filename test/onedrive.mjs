@@ -35,10 +35,11 @@ const srv = http.createServer(async (q, r) => {
     return ok ? json({ access_token: validAT, refresh_token: 'RT', expires_in: 3600 }) : json({ error: 'invalid_grant' }, 400);
   }
   if (!u.pathname.startsWith('/g/')) {
-    if (u.pathname === '/doc') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<title>Brief an Oma.docx</title><script>let d=0;setInterval(async()=>{const t=await (await fetch("/close")).text();if(t==="1")window.close();if(t==="dl"&&!d){d=1;window.open("/dl")}},300)</script>'); }
+    if (u.pathname === '/doc') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<title>Brief an Oma.docx</title><script>let d=0;setInterval(async()=>{const t=await (await fetch("/close")).text();if(t==="1")window.close();if(t==="dl"&&!d){d=1;const w=window.open("/dl");setTimeout(()=>w&&w.close(),200)}},300)</script>'); }
     if (u.pathname === '/close') { r.writeHead(200); return r.end(closeNow ? '1' : dlNow ? 'dl' : '0'); }
     // „Kopie herunterladen“: Office öffnet dafür ein Fenster, das nur den Download liefert.
-    if (u.pathname === '/dl') { r.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="Kopie.docx"' }); return r.end('Kopie aus Word'); }
+    // Wie bei Office: der Server braucht etwas, die Seite schließt das Fenster vorher schon wieder.
+    if (u.pathname === '/dl') { await new Promise(ok => setTimeout(ok, 1500)); r.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="Kopie.docx"' }); return r.end('Kopie aus Word'); }
     r.writeHead(404); return r.end();
   }
   if (q.headers.authorization !== 'Bearer ' + validAT) return json({ error: { message: 'unauth' } }, 401);
