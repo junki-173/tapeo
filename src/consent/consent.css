@@ -16,3 +16,12 @@ button.quiet { background:transparent; color:var(--fg); border-color:var(--line)
 #more { margin-left:auto; color:var(--link); font-size:14px; }
 .never { display:flex; align-items:center; gap:8px; color:var(--mut); font-size:14px; cursor:pointer; user-select:none; }
 .never input { width:17px; height:17px; margin:0; accent-color:var(--hl, var(--acc)); }
+/* Kurzer Hinweis „Office-Fenster schließen“ (Seb, 28.11.2026: „viel zu viel Text … nur in aller Kürze, was man beachten soll“) */
+body.short main { gap:14px; padding:20px 22px; }
+body.short header img { width:40px; height:40px; }
+body.short h1 { font-size:19px; }
+.pt { margin:0; position:relative; padding-left:30px; color:var(--mut); }
+.pt b { color:var(--fg); font-weight:600; }
+.pt::before { position:absolute; left:0; top:1px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700; }
+.pt.ok::before { content:"✓"; background:#2e8a46; color:#fff; }
+.pt.warn::before { content:"!"; background:#d08a1c; color:#fff; }

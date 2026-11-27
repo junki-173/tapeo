@@ -14,7 +14,7 @@ app.whenReady().then(async () => {
   check(!!pop, 'Hinweis erscheint');
   await new Promise(r => pop.webContents.once('did-finish-load', r));
   const txt = await pop.webContents.executeJavaScript('document.body.innerText');
-  check(/Office-Fenster schließen/.test(txt) && /Nicht wieder erinnern/.test(txt) && /Gleich wieder öffnen geht/.test(txt), 'Text mit Haken „Nicht wieder erinnern“');
+  check(/einfach schließen/.test(txt) && /Nicht wieder erinnern/.test(txt) && /gleich wieder öffnen/.test(txt) && txt.length < 420, 'kurzer Text mit Haken „Nicht wieder erinnern“ (' + txt.length + ' Zeichen)');
   check(closeinfo.show(base, parent) === null, 'zweites Mal im selben Start: nicht noch einmal');
   // ohne Haken schließen
   pop.webContents.executeJavaScript("setTimeout(() => document.getElementById('ok').click(), 0); 1");
