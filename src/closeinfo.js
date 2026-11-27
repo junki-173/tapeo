@@ -18,7 +18,7 @@ function show(base, parent) {
   if (shown || !wanted(base)) return null;
   if (!parent || parent.isDestroyed()) return null;
   shown = true;
-  const win = new BrowserWindow({ width: 500, height: 330, useContentSize: true, parent, title: 'Tapeo – Office-Fenster schließen', autoHideMenuBar: true,
+  const win = new BrowserWindow({ width: 500, height: 360, useContentSize: true, parent, title: 'Tapeo – Office-Fenster schließen', autoHideMenuBar: true,
     show: false, minimizable: false, maximizable: false, backgroundColor: '#f3f3f4',
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'consent', 'preload.js') } });
   win.on('page-title-updated', e => e.preventDefault());
