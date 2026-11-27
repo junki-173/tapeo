@@ -57,6 +57,7 @@ const port = srv.address().port;
 const env = { ...process.env, TAPEO_TEST_HOME: join(home, 'cfg'), TAPEO_TEST_DATA: join(home, 'data'), TAPEO_TEST_DOMAINS: '127.0.0.1', TAPEO_PLAIN: '1',
   TAPEO_TEST_MSLOGIN: `http://127.0.0.1:${port}/auth`, TAPEO_TEST_GRAPH: `http://127.0.0.1:${port}/g`, TAPEO_TEST_POLL: '400',
   TAPEO_MS_CLIENT_ID: '11111111-2222-3333-4444-555555555555', TAPEO_TEST_LOGIN_GAP: '1500', TAPEO_TEST_SAVE: join(home, 'saved'),
+  TAPEO_TEST_QUIET: '1500', TAPEO_TEST_KEEP: '0',
   TAPEO_TEST_APPS: JSON.stringify([{ id: 'word', name: 'Word', url: `http://127.0.0.1:${port}/start`, sync: true }]) };
 const flags = process.env.NO_SANDBOX ? ['--no-sandbox'] : [];
 const wait = ms => new Promise(ok => setTimeout(ok, ms));

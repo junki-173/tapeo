@@ -101,7 +101,8 @@ input.sw.busy { background:#d9a63a; }
 .fhow { grid-column:1 / -1; color:var(--mut); font-size:12px; line-height:1.35; padding-top:2px; align-self:start; }
 .fhow:empty { display:none; }
 .fc-office { --c:#4a6fd9; } .fid { grid-column:1 / -1; display:flex; gap:6px; } .fid input { flex:1; min-width:0; font:inherit; font-size:12.5px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg, transparent); color:inherit; }
-.fc-clip { --c:#2f9e8f; } .fc-emoji { --c:#f0a830; } .fc-desk { --c:#3b7be0; }
+.fc-clip { --c:#2f9e8f; } .fc-emoji { --c:#f0a830; } .fc-desk { --c:#3b7be0; } .fc-sound { --c:#8b5fd9; }
+.frow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .frow .mut { font-size:12px; }
 
 h3.sub { font-size:13px; margin:14px 0 2px; color:var(--mut); font-weight:600; }
 

@@ -20,6 +20,7 @@ const drive = require('./drive');
 const updater = require('./updater');
 const deskdir = require('./deskdir');
 const systheme = require('./systheme');
+const sound = require('./sound');
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
@@ -42,7 +43,7 @@ if (app.setDesktopName) app.setDesktopName(KENNUNG + '.desktop');
 
 const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
-let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true };
+let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true, sound: false };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
 // Frühere Fassung: ein Schalter für alle.
 if (!Array.isArray(cfg.desktop)) cfg.desktop = cfg.desktop ? APPS.map(a => a.id) : [];
@@ -246,6 +247,40 @@ function guardOpen(wc, win, inside, icon, title) {
   });
 }
 
+// Schließen ohne Datenverlust (Seb, 27.11.2026: „bei unvermitteltem Fenster schließen sollen alle Dateien gespeichert
+// werden“). Office hält das Schließen per beforeunload auf, solange es noch Änderungen zu senden hat; Electron bricht
+// das Schließen dann still ab (das Kreuz tat nichts) oder, hart geschlossen, gehen die letzten Änderungen verloren.
+// Jetzt: Fenster sofort verstecken (fühlt sich zu an), Seite im Hintergrund weiterarbeiten lassen und erst schließen,
+// wenn sie nichts mehr aufhält; spätestens nach CLOSE_MAX trotzdem.
+const CLOSE_GRACE = +(process.env.TAPEO_TEST_CLOSE_GRACE || 1200);
+const CLOSE_MAX = +(process.env.TAPEO_TEST_CLOSE_MAX || 90000);
+function guardClose(win, what) {
+  let state = 0, t0 = 0, timer = null, told = false; // 0 offen, 1 versteckt und wartet, 2 Schließen läuft
+  const wc = win.webContents;
+  const attempt = () => { timer = null; if (win.isDestroyed()) return; state = 2; win.close(); };
+  win.on('close', e => {
+    if (win.tapeoForce || state === 2) return;
+    e.preventDefault();
+    if (state === 1) return;
+    state = 1; t0 = Date.now();
+    try { wc.setBackgroundThrottling(false); } catch {}
+    win.hide();
+    log('Fenster zu:', what(), '– speichert im Hintergrund fertig');
+    timer = setTimeout(attempt, CLOSE_GRACE);
+  });
+  wc.on('will-prevent-unload', e => {
+    if (state !== 2) return;
+    if (Date.now() - t0 > CLOSE_MAX) { log('Seite hält das Schließen seit', Math.round(CLOSE_MAX / 1000), 's auf, schließe trotzdem:', what()); e.preventDefault(); return; }
+    state = 1;
+    if (!told) { told = true; log('Seite speichert noch, warte:', what()); }
+    timer = setTimeout(attempt, 1000);
+  });
+  win.on('closed', () => { if (state && t0) log('Fenster geschlossen nach', ((Date.now() - t0) / 1000).toFixed(1), 's:', what()); });
+  // Dieselbe Datei wieder geöffnet, während das Fenster noch versteckt wartet: einfach wieder zeigen.
+  win.tapeoReopen = () => { if (win.isDestroyed() || state === 0) return false; clearTimeout(timer); timer = null; state = 0; told = false; win.show(); win.focus(); log('Fenster wieder geöffnet:', what()); return true; };
+  win.tapeoClosingNow = () => state !== 0;
+}
+
 // Fenster für Webseiten (App-Fenster und Anmeldefenster des Launchers).
 function webWindow(url, title, icon, inside, msaUrl) {
   const win = new BrowserWindow({
@@ -258,6 +293,10 @@ function webWindow(url, title, icon, inside, msaUrl) {
   wc.on('render-process-gone', (_e, d) => log('Seitenprozess beendet:', d.reason));
   // Der Fenstertitel bleibt der App-Name mit dem Dokumenttitel dahinter.
   win.on('page-title-updated', (e, t) => { e.preventDefault(); win.setTitle(t && t !== title ? `${t} – ${title}` : title); });
+  // Nur in den Microsoft-Apps (tapaint fragt selbst nach, bevor ungespeicherte Bilder verloren gehen; der Launcher braucht es nicht).
+  if (ME && ME.sync) guardClose(win, () => win.tapeoFile ? path.basename(win.tapeoFile) : (win.getTitle() || title));
+  // Nur für Tests: eine echte Nutzergeste, damit Chromium beforeunload ernst nimmt (wie nach dem Tippen in Office).
+  if (process.env.TAPEO_TEST_HOOKS) wc.on('did-finish-load', () => { if (!/^data:/.test(wc.getURL())) wc.executeJavaScript('document.title', true).catch(() => {}); });
   // Fenster, die die Seite selbst öffnet, erst zeigen, wenn etwas darin steht: Office öffnet zum Herunterladen ein
   // Fenster, das nie etwas zeigt (Seb, 26.11.2026: „kurz ein leeres OneDrive-Fenster“).
   guardOpen(wc, win, inside, icon, title);
@@ -301,9 +340,33 @@ async function setupShared(onChange) {
 }
 
 // ---------- App-Betrieb ----------
+// Abmelden/Herunterfahren schickt SIGTERM: Fenster wie mit dem Kreuz schließen (Office darf fertig speichern),
+// Dateien nur noch kurz nachholen (odQuick), den Rest holt der nächste Start (onedrive.js, Merkliste).
+// Meist fängt Electron das Signal selbst ab und ruft app.quit(): dann kommt es über before-quit hier an.
+let shuttingDown = false;
+function shutdownMode(why) {
+  if (shuttingDown) return; shuttingDown = true;
+  // Nur, wenn noch etwas offen ist; das normale Ende nach dem letzten Fenster kommt auch über before-quit.
+  if (!BrowserWindow.getAllWindows().length && !finishing.size) return;
+  log('Beenden angefordert (' + why + ') – schließe alles sauber');
+  odQuick = true;
+  for (const { sess } of opened.values()) sess.quick = true;
+  // Sicherheitsnetz: nach 25 s auf jeden Fall beenden (systemd wartet nicht ewig), den Rest holt der nächste Start.
+  setTimeout(() => { log('Beende nach', why); app.exit(0); }, +(process.env.TAPEO_TEST_SIG_MAX || 25000)).unref();
+}
+function graceful(sig) {
+  shutdownMode(sig);
+  const wins = BrowserWindow.getAllWindows();
+  if (!wins.length) return quitWhenSynced();
+  wins.forEach(w => { try { w.close(); } catch {} });
+}
 async function runApp() {
   if (LOCAL_TAPAINT) { startApp('tapaint'); return app.exit(0); }
   if (!app.requestSingleInstanceLock()) return app.quit();
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => graceful(sig));
+  app.on('before-quit', () => shutdownMode('app.quit'));
+  // Nur für Tests: SIGUSR2 = alle Fenster wie mit dem Kreuz schließen.
+  if (process.env.TAPEO_TEST_HOOKS) process.on('SIGUSR2', () => BrowserWindow.getAllWindows().forEach(w => w.close()));
   await app.whenReady();
   Menu.setApplicationMenu(null);
   // Eigene systemd-Einheit, damit die Taskleiste das Symbol der App zeigt und nicht das von tapeo (scope.js).
@@ -351,7 +414,8 @@ const filesIn = argv => argv.slice(1).filter(a => !a.startsWith('-') && od.typeO
 const FILES = ME ? filesIn(process.argv) : [];
 const opened = new Map(); // Pfad → { win, sess }
 const finishing = new Set();
-let odTokens = null, odGraph = null;
+const finishingFor = new Map(); // Pfad → Promise, solange nach dem Schließen noch nachgeholt wird
+let odTokens = null, odGraph = null, odQuick = false, odOthers = false;
 function quitWhenSynced() {
   if (BrowserWindow.getAllWindows().length) return;
   if (!finishing.size) return app.quit();
@@ -368,7 +432,11 @@ const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;'
 async function openLocal(file) {
   file = path.resolve(file);
   const had = opened.get(file);
-  if (had && !had.win.isDestroyed()) { if (had.win.isMinimized()) had.win.restore(); had.win.focus(); return; }
+  if (had && !had.win.isDestroyed()) {
+    // Fenster wartet versteckt aufs Schließen: einfach wieder zeigen, die Sitzung läuft ja noch.
+    if (had.win.tapeoReopen && had.win.tapeoReopen()) return;
+    if (had.win.isMinimized()) had.win.restore(); had.win.focus(); return;
+  }
   if (!od.clientId(BASE)) {
     const { dialog } = require('electron');
     const r = await dialog.showMessageBox({ type: 'info', title: 'Tapeo', message: 'Office-Dateien per Doppelklick sind noch nicht eingerichtet.',
@@ -386,6 +454,9 @@ async function openLocal(file) {
   odTokens.parent = win;
   // Nur solange die Datei noch vorbereitet wird; später ersetzt ein Hinweis nie das offene Dokument.
   odTokens.onLogin = () => { if (!started && !win.isDestroyed()) win.loadURL(infoPage(name, 'Einmal bei Microsoft zustimmen: im Fenster „Tapeo – mit OneDrive verbinden“.<br>Danach öffnet sich die Datei hier.')); };
+  // Wird dieselbe Datei gerade noch abgeschlossen (eben geschlossen, Office speichert nach): erst das abwarten.
+  const prev = finishingFor.get(file);
+  if (prev) { win.loadURL(infoPage(name, 'Der letzte Stand aus ' + escH(ME.name) + ' wird noch gespeichert …')); await prev.catch(() => {}); }
   const sess = new od.Session({ file, graph: odGraph, base: BASE, notify: odNotify });
   // Anmeldung unterwegs abgelaufen: einmal Bescheid geben, neu anmelden, sobald das Fenster wieder vorn ist.
   sess.onAuthLost = () => odNotify(`${ME.name}: bei Microsoft neu anmelden`, `Änderungen an ${name} kommen gerade nicht auf deinen Rechner. Zurück im Fenster fragt Microsoft einmal nach.`);
@@ -393,13 +464,15 @@ async function openLocal(file) {
   opened.set(file, { win, sess });
   win.on('closed', () => {
     if (opened.get(file) && opened.get(file).win === win) opened.delete(file);
-    const p = sess.finish().catch(e => log('OneDrive: Abschluss', e.message)).finally(() => { finishing.delete(p); quitWhenSynced(); });
-    finishing.add(p);
+    const p = sess.finish({ quick: odQuick }).catch(e => log('OneDrive: Abschluss', e.message)).finally(() => { finishing.delete(p); if (finishingFor.get(file) === p) finishingFor.delete(file); quitWhenSynced(); });
+    finishing.add(p); finishingFor.set(file, p);
   });
   try {
     const url = await sess.start();
     started = true;
     if (!win.isDestroyed()) win.loadURL(url);
+    // Übrig gebliebene Arbeitskopien anderer Dateien (Absturz, späte Fassungen) still nachholen, einmal je Programmstart.
+    if (!odOthers) { odOthers = true; setTimeout(() => od.settleAll(BASE, odGraph, { notify: odNotify, skip: new Set([...opened.keys()].map(od.keyOf)) }).then(r => { if (Object.keys(r).length) log('OneDrive: nachgeholt', JSON.stringify(r)); }).catch(e => log('OneDrive: nachholen', e.message)), 3000); }
   } catch (e) {
     log('OneDrive: Öffnen fehlgeschlagen', e.code || '', e.message);
     sess.closed = true;
@@ -448,6 +521,7 @@ async function runLauncher() {
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
+    sound: !!cfg.sound, soundInfo: sound.view(),
     account: shared.signedIn() ? accountView() : null,
     fileIcons: (() => { try { return require('./fileicons').active(); } catch { return []; } })(),
     office: (() => { let on = false; try { on = require('./mimedefault').active(); } catch {} return { on, id: od.clientId(BASE) || '', builtIn: od.builtIn() }; })(),
@@ -496,7 +570,10 @@ async function runLauncher() {
   };
 
   const msInside = catalog.insideFor({ url: 'https://www.office.com/', sync: true });
-  ipcMain.handle('state', () => { refreshDrive(); return state(); });
+  ipcMain.handle('state', () => { refreshDrive(); sound.peek().then(send, () => {}); return state(); });
+  // Ton über den Monitor (sound.js): Knopf „Jetzt neu verbinden“ und Infobereich
+  const soundFix = async () => { const r = await sound.reconnect('manual'); send(); return r; };
+  ipcMain.handle('sound-fix', soundFix);
   ipcMain.handle('open', (_e, id) => { if (APPS.some(a => a.id === id)) startApp(id); });
   ipcMain.handle('login', () => {
     if (loginWin && !loginWin.isDestroyed()) return loginWin.focus();
@@ -532,6 +609,8 @@ async function runLauncher() {
       tray.setToolTip('Tapeo');
       tray.setContextMenu(Menu.buildFromTemplate([
         ...APPS.map(a => ({ label: a.name, click: () => startApp(a.id) })), { type: 'separator' },
+        { label: 'Ton neu verbinden', click: () => soundFix().then(r => { if (Notification.isSupported()) new Notification({ title: r.ok ? 'Ton neu verbunden' : 'Ton', body: r.ok ? 'Der Ausgang wurde neu geöffnet.' : r.msg, icon: iconOf('tapeo') }).show(); }) },
+        { type: 'separator' },
         { label: 'Tapeo öffnen', click: showWin }, { label: 'Beenden', click: () => { quitting = true; app.quit(); } },
       ]));
       tray.on('click', showWin);
@@ -625,6 +704,14 @@ async function runLauncher() {
       cfg.snip = !!(on && ok); save(); send();
       if (on && !ok) return { ok: false, msg: snip.info().how };
       return { ok: true, msg: on ? 'Läuft. Meta + Umschalt + S schneidet einen Bereich aus.' : 'Aus. Das Kürzel gehört wieder deiner Oberfläche.' };
+    }
+    if (what === 'sound') {
+      cfg.sound = !!on; save();
+      if (!on) { sound.stop(); send(); return { ok: true, msg: 'Aus. tapeo schaltet am Ton nichts mehr um.' }; }
+      await startSound(false); send();
+      const v = sound.view();
+      if (!v.can) { cfg.sound = false; save(); sound.stop(); send(); return { ok: false, msg: v.how }; }
+      return { ok: true, msg: v.how && /nur ein/.test(v.how) ? 'Läuft. ' + v.how : 'Läuft. Bleibt der Ton über den Monitor stumm, verbindet tapeo ihn neu.' };
     }
     if (what === 'deskdir') {
       let r; try { r = on ? deskdir.on(BASE) : deskdir.off(BASE); } catch (e) { log('Desktop-Ordner:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
@@ -724,6 +811,15 @@ async function runLauncher() {
   try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); try { const fi = require('./fileicons').active(); if (fi.length) fileIcons(fi); } catch {} }, 800); }); } catch {}
   setTray();
   if (cfg.clip) comfort.startClip().catch(e => log('Zwischenablage:', e.message));
+  // Ton über den Monitor: beobachten, nach Standby und nach dem Anmelden (Autostart) einmal neu verbinden.
+  let soundTold = 0;
+  const startSound = login => sound.start({ env: updater.cleanEnv, login, done: (r, why) => {
+    send();
+    // Ging es automatisch schief, einmal je Stunde Bescheid geben (sonst still, wie unter Windows).
+    if (!r.ok && !r.skip && Date.now() - soundTold > 3600e3 && Notification.isSupported()) { soundTold = Date.now(); new Notification({ title: 'Ton ließ sich nicht neu verbinden', body: r.msg, icon: iconOf('tapeo') }).show(); }
+  } }).catch(e => log('Ton:', e.message));
+  if (cfg.sound) startSound(process.argv.includes('--hidden'));
+  try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); }); } catch {}
   if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) startEmoji(); }
   app.on('second-instance', showWin);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
@@ -740,6 +836,7 @@ async function runLauncher() {
   app.on('before-quit', e => {
     quitting = true;
     comfort.stopClip();
+    sound.stop();
     if (emojiUi && desk.kde()) require('./kwin').untrack();
     if (saved) return;
     e.preventDefault(); saved = true;
@@ -748,6 +845,17 @@ async function runLauncher() {
   send();
   fetchIcons();
   upd.start(() => cfg.autoUpdate);
+  // Office-Dateien: Arbeitskopien, die nach dem Schließen noch in OneDrive liegen, nachholen und aufräumen
+  // (späte Fassungen aus Office, Absturz, Ausschalten; onedrive.js settle). Nie mit Anmeldefenster.
+  const odSettle = async () => {
+    if (!od.pending(BASE) || !od.clientId(BASE) || !fs.existsSync(path.join(BASE, 'onedrive.bin'))) return;
+    odTokens = odTokens || new od.Tokens(BASE); odGraph = odGraph || new od.Graph(odTokens);
+    const n = (title, body, file) => { if (!Notification.isSupported()) return; const x = new Notification({ title, body, icon: iconOf('tapeo') }); if (file) x.on('click', () => shell.showItemInFolder(file)); x.show(); };
+    try { const r = await od.settleAll(BASE, odGraph, { notify: n }); if (Object.keys(r).length) log('OneDrive: nachgeholt', JSON.stringify(r)); }
+    catch (e) { log('OneDrive: nachholen', e.message); }
+  };
+  setTimeout(odSettle, +(process.env.TAPEO_TEST_SETTLE_FIRST || 20000));
+  setInterval(odSettle, +(process.env.TAPEO_TEST_SETTLE_EVERY || 5 * 60e3));
 }
 
 // ---------- Emoji-Fenster ----------

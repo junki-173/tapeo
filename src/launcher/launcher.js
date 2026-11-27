@@ -15,7 +15,7 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (['emoji', 'clip', 'snip', 'deskdir', 'office'].includes(what)) toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
+  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound'].includes(what)) toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
   try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
@@ -97,6 +97,10 @@ function paint(s) {
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
   const sn = s.snipInfo || { can: false, how: '' };
   $('snip').checked = !!s.snip; $('snip').disabled = !sn.can && !s.snip; $('snipHow').textContent = sn.how;
+  const sd = s.soundInfo || { can: false, how: '' };
+  $('sound').checked = !!s.sound; $('sound').disabled = !sd.can && !s.sound; $('soundHow').textContent = sd.how || '';
+  $('soundFix').disabled = !sd.can;
+  $('soundLast').textContent = sd.last ? 'Zuletzt ' + (sd.last.ok ? 'neu verbunden' : 'versucht') + ' ' + when(sd.last.at) + ', ' + sd.last.why + '.' : '';
   const fi = s.fileIcons || [];
   $('fiWord').checked = fi.includes('word'); $('fiExcel').checked = fi.includes('excel'); $('fiPpt').checked = fi.includes('powerpoint');
   const of = s.office || {};
@@ -126,7 +130,7 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast('Abgemeldet. Alle Apps sind jetzt abgemeldet.'); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast('Symbole werden neu geholt …'); });
@@ -209,6 +213,17 @@ for (const f of document.querySelectorAll('.feat')) {
   });
 }
 // Zahnrad am Emoji: Anpinnen (Merkzettel 26.11.2026: aus den allgemeinen Einstellungen hierher)
+// „heute 22:47“, „gestern 08:10“, sonst Datum
+function when(t) {
+  const d = new Date(t), now = new Date(), hm = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = (day(now) - day(d)) / 864e5;
+  return diff === 0 ? 'heute ' + hm : diff === 1 ? 'gestern ' + hm : d.toLocaleDateString('de-DE') + ' ' + hm;
+}
+$('soundFix').addEventListener('click', async e => {
+  const b = e.currentTarget; b.disabled = true; toast('Verbinde neu …', 'busy');
+  try { res(await window.tapeo.soundFix()); } catch (err) { toast('Ging nicht: ' + err.message, 'err'); }
+  b.disabled = false;
+});
 $('emojiGear').addEventListener('click', () => { const o = $('emojiOpts'), on = o.hidden; o.hidden = !on; $('emojiGear').setAttribute('aria-expanded', String(on)); });
 // Erklärungen auf tapaint.app im Standardbrowser
 for (const b of document.querySelectorAll('.flink[data-url]')) b.addEventListener('click', () => window.tapeo.ext(b.dataset.url));
