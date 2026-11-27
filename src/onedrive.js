@@ -15,7 +15,13 @@
 //      (landet im OneDrive-Papierkorb).
 //   5. Merkliste <BASE>/onedrive-open/<Kennung>.json je geöffneter Datei (Stand, Prozess): stürzt tapeo ab oder geht
 //      der Rechner aus, holt der nächste Start (Launcher oder dieselbe Datei wieder öffnen) den letzten Stand nach.
-//      Vor jedem erneuten Hochladen derselben Datei zuerst nachholen, sonst überschriebe das Hochladen späte Änderungen.
+//   6. Dieselbe Datei wieder öffnen, solange die Arbeitskopie noch liegt (Seb, 28.11.2026: „Probleme, wenn man Dateien
+//      zu schnell mit X schließt und danach wieder öffnet“): erst eine späte Fassung holen, dann mit DERSELBEN Kopie
+//      weitermachen (resume), nichts löschen, nichts neu hochladen. Speichert Office noch nach, landet es in genau der
+//      Datei, die wieder offen ist. Nur wenn die Datei auf der Platte inzwischen woanders geändert wurde, wird sie über
+//      die Kopie hochgeladen (ersetzen, nicht löschen).
+//   7. Gelöscht wird die Kopie erst KEEP nach dem Schließen UND wenn sie DEL_QUIET lang unverändert ist; meldet OneDrive
+//      sie als gesperrt (Office-Sitzung noch offen, 423/409), bleibt sie bis zum nächsten Versuch.
 //   Alte Formate (.doc, .xls, .ppt) wandelt Office beim Bearbeiten in eine neue Datei um (.docx …): die taucht
 //   im selben OneDrive-Ordner auf und kommt als neue Datei neben das Original.
 //
@@ -44,6 +50,8 @@ const QUIET = envMs('TAPEO_TEST_QUIET', 10000);
 const FINISH_MAX = envMs('TAPEO_TEST_FINISH_MAX', 120000);
 // So lange bleibt die Arbeitskopie nach dem Schließen in OneDrive, falls Office noch spät speichert.
 const KEEP = envMs('TAPEO_TEST_KEEP', 15 * 60e3);
+// Gelöscht wird die Arbeitskopie erst, wenn sie in OneDrive so lange unverändert ist (Office schreibt nicht mehr hinein).
+const DEL_QUIET = envMs('TAPEO_TEST_DEL_QUIET', 10 * 60e3);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // Dateien, die Office im Web öffnet. app = welche Kachel (Symbol, Fenstername); old = wird beim Bearbeiten umgewandelt.
@@ -320,7 +328,7 @@ async function settle(base, graph, key, { force = false, ask = false, notify = (
   try {
     o = jRead(base, key); if (!o) return 'none';
     let it;
-    try { it = await graph.req('GET', `/me/drive/items/${o.id}?$select=id,name,cTag`, { ask }); }
+    try { it = await graph.req('GET', `/me/drive/items/${o.id}?$select=id,name,cTag,lastModifiedDateTime`, { ask }); }
     catch (e) {
       if (e.status === 404) { jDel(base, key); log('OneDrive: Arbeitskopie schon weg', path.basename(o.target)); return 'gone'; }
       log('OneDrive: nachholen', path.basename(o.target), e.code || e.status || '', e.message); return 'error';
@@ -339,8 +347,14 @@ async function settle(base, graph, key, { force = false, ask = false, notify = (
     }
     jWrite(base, key, o);
     if (!force && Date.now() - (o.closedAt || 0) < KEEP) return 'kept';
+    // Hat Office die Kopie eben noch geändert, noch nicht löschen.
+    const mod = Date.parse(it.lastModifiedDateTime || '') || 0;
+    if (!force && mod && Date.now() - mod < DEL_QUIET) { log('OneDrive: Arbeitskopie eben noch geändert, bleibt', path.basename(o.target)); return 'kept'; }
     try { await graph.del(o.folder || o.id); log('OneDrive: Arbeitskopie gelöscht', path.basename(o.target)); }
-    catch (e) { if (e.status !== 404) { log('OneDrive: Löschen', e.message); return 'error'; } }
+    catch (e) {
+      if (e.status === 423 || e.status === 409) { log('OneDrive: Arbeitskopie noch in Bearbeitung (gesperrt), bleibt', path.basename(o.target)); return 'kept'; }
+      if (e.status !== 404) { log('OneDrive: Löschen', e.message); return 'error'; }
+    }
     jDel(base, key);
     return 'done';
   } catch (e) { log('OneDrive: nachholen', e.code || '', e.message); return 'error'; }
@@ -376,13 +390,9 @@ class Session {
   async start() {
     const key = this.key;
     const name = path.basename(this.file);
-    // Liegt von früher noch eine Arbeitskopie (eben erst geschlossen, Absturz): erst deren letzten Stand holen.
-    // Sonst würde das Hochladen der älteren Datei von der Platte späte Änderungen in OneDrive überschreiben.
-    if (jRead(this.base, key)) {
-      const r = await settle(this.base, this.graph, key, { force: true, ask: true, notify: this.notify });
-      log('OneDrive: vor dem Öffnen nachgeholt:', r);
-      if (r === 'error' || r === 'busy') throw new Error('Von der letzten Sitzung liegt noch eine Arbeitskopie in OneDrive, die sich gerade nicht abholen lässt. Bitte gleich noch einmal öffnen.');
-    }
+    // Liegt von früher noch eine Arbeitskopie (eben erst geschlossen, Absturz): damit weitermachen (resume).
+    const prev = jRead(this.base, key);
+    if (prev) { const url = await this.resume(prev); if (url) return url; }
     this.item = await this.graph.upload(`Tapeo/${key}/${name}`, this.file, true);
     if (!this.item || !this.item.id) throw new Error('Hochladen ohne Antwort');
     this.folder = this.item.parentReference && this.item.parentReference.id;
@@ -396,6 +406,47 @@ class Session {
     log('OneDrive: hochgeladen', name, '→', this.item.id);
     this.timer = setInterval(() => this.poll().catch(e => this.pollFailed(e)), POLL);
     return this.item.webUrl;
+  }
+  // Dieselbe Datei wieder geöffnet, solange ihre Arbeitskopie noch in OneDrive liegt. Liefert die Adresse zum Öffnen,
+  // oder null, wenn neu hochgeladen werden soll (Kopie weg, oder die Datei auf der Platte wurde inzwischen geändert).
+  async resume(o) {
+    const fail = msg => { throw new Error(msg); };
+    if (o.state !== 'closed' && alive(o.owner) && o.owner.pid !== ME.pid) fail('Die Datei ist in einem anderen Tapeo-Fenster noch offen.');
+    // Nach einem Konflikt („… (aus Word)“) oder bei umgewandelten alten Formaten gehört die Kopie zu einer anderen
+    // Datei: dann wie bisher abschließen (holen, aufräumen) und neu hochladen.
+    if (path.resolve(o.file || '') !== this.file || path.resolve(o.target || '') !== this.file) {
+      const r = await settle(this.base, this.graph, this.key, { force: true, ask: true, notify: this.notify });
+      log('OneDrive: alte Arbeitskopie abgeschlossen:', r);
+      if (r === 'error' || r === 'busy') fail('Von der letzten Sitzung liegt noch eine Arbeitskopie in OneDrive, die sich gerade nicht abholen lässt. Bitte gleich noch einmal öffnen.');
+      return null;
+    }
+    const unlock = lock(this.base, this.key);
+    if (!unlock) fail('Tapeo räumt diese Datei gerade auf. Bitte gleich noch einmal öffnen.');
+    try {
+      let it;
+      try { it = await this.graph.req('GET', `/me/drive/items/${o.id}?$select=id,name,cTag,webUrl,lastModifiedDateTime,parentReference`, { ask: true }); }
+      catch (e) { if (e.status === 404) { jDel(this.base, this.key); log('OneDrive: alte Arbeitskopie war schon weg'); return null; } throw e; }
+      const st = { target: this.file, local: o.local, hash: o.hash };
+      if (it.cTag !== o.cTag) {
+        const buf = await this.graph.download(o.id);
+        if (sha(buf) !== o.hash) { const out = writeBack(st, buf, this.label, this.notify); log('OneDrive: späte Fassung vor dem Öffnen geholt →', out); }
+        else st.hash = sha(buf);
+      }
+      // Auf der Platte inzwischen woanders geändert (oder Konflikt eben): diese Fassung gilt, sie ersetzt die Kopie.
+      if (st.target !== this.file || st.local == null || stamp(this.file) !== st.local) {
+        jWrite(this.base, this.key, { ...o, cTag: it.cTag, state: 'closed' });
+        log('OneDrive: Datei wurde inzwischen hier geändert, lade sie über die Arbeitskopie hoch');
+        return null;
+      }
+      this.item = it; this.folder = o.folder || (it.parentReference && it.parentReference.id) || null;
+      this.cTag = it.cTag; this.local = st.local; this.hash = st.hash;
+      try { if (this.folder) for (const c of (await this.graph.children(this.folder)).value || []) this.seen.add(c.id); } catch {}
+      if (this.closed) throw Object.assign(new Error('abgebrochen'), { code: 'cancel' });
+      this.save();
+      log('OneDrive: Arbeitskopie weiterverwendet', path.basename(this.file), '→', it.id);
+      this.timer = setInterval(() => this.poll().catch(e => this.pollFailed(e)), POLL);
+      return it.webUrl;
+    } finally { unlock(); }
   }
   // Im Hintergrund nie das Anmeldefenster: einmal melden, neu angemeldet wird erst auf Zutun (Fenster wieder im
   // Vordergrund, Schließen) über relogin().
@@ -445,7 +496,7 @@ class Session {
     log('OneDrive: Stand übernommen →', this.target);
   }
   // Fenster zu: so lange nachfragen, bis sich in OneDrive QUIET lang nichts mehr tut (Office speichert nach dem
-  // Schließen oft noch), höchstens FINISH_MAX. Die Arbeitskopie bleibt danach noch KEEP lang liegen (settle).
+  // Schließen oft noch), höchstens FINISH_MAX. Die Arbeitskopie bleibt danach noch mindestens KEEP lang liegen (settle).
   // quick: der Rechner fährt herunter, nur kurz warten; den Rest holt der nächste Start.
   async finish({ quick = false } = {}) {
     if (this.closed) return; this.closed = true;

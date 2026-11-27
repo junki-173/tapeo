@@ -21,6 +21,7 @@ const updater = require('./updater');
 const deskdir = require('./deskdir');
 const systheme = require('./systheme');
 const sound = require('./sound');
+const closeinfo = require('./closeinfo');
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
@@ -384,6 +385,7 @@ async function runApp() {
   }
   // Fenster sofort zeigen, die Seite erst laden, wenn die Anmeldung übernommen ist.
   const first = webWindow(null, ME.name, iconOf(ME.id), inside, ME.urlMsa);
+  if (ME.sync) first.webContents.once('did-finish-load', () => setTimeout(() => closeinfo.show(BASE, first), 1500));
   if (ME.sync) await setupShared(reset => { if (reset) BrowserWindow.getAllWindows().forEach(w => w.webContents.loadURL(urlOf(ME))); });
   downloads();
   if (!first.isDestroyed()) first.loadURL(urlOf(ME));
@@ -448,6 +450,7 @@ async function openLocal(file) {
   const inside = catalog.insideFor(ME);
   const win = webWindow(null, ME.name, iconOf(ME.id), inside, null);
   win.tapeoFile = file;
+  win.webContents.once('did-finish-load', () => setTimeout(() => closeinfo.show(BASE, win), 900));
   const name = path.basename(file);
   win.loadURL(infoPage(name, 'Wird für ' + escH(ME.name) + ' vorbereitet …'));
   let started = false;
@@ -567,6 +570,8 @@ async function runLauncher() {
     win.on('close', e => { if (tray && !quitting) { e.preventDefault(); win.hide(); } });
     systheme.apply(win);
     win.loadFile(path.join(__dirname, 'launcher', 'index.html'));
+    // Hinweis „Office-Fenster schließen“ (closeinfo.js), einmal je Start, bis „Nicht wieder erinnern“
+    const w = win; w.webContents.once('did-finish-load', () => { if (cfg.welcomed) setTimeout(() => closeinfo.show(BASE, w), 700); });
   };
 
   const msInside = catalog.insideFor({ url: 'https://www.office.com/', sync: true });
@@ -792,7 +797,7 @@ async function runLauncher() {
   });
   if (process.env.TAPEO_TEST_INSTALL) setTimeout(() => upd.update(process.env.TAPEO_TEST_INSTALL).then(() => integ()), 300);
   // Erster Start: Entscheidung für die Symbole.
-  ipcMain.handle('welcome', (_e, original) => { cfg.welcomed = true; cfg.original = !!original; save(); integ(); send(); fetchIcons(); });
+  ipcMain.handle('welcome', (_e, original) => { cfg.welcomed = true; cfg.original = !!original; save(); integ(); send(); fetchIcons(); setTimeout(() => { if (win && !win.isDestroyed()) closeinfo.show(BASE, win); }, 600); });
   // Symbole verwerfen und neu holen.
   ipcMain.handle('reicons', () => {
     try { for (const f of fs.readdirSync(path.join(BASE, 'icons'))) if (f !== '.v2') fs.unlinkSync(path.join(BASE, 'icons', f)); } catch {}
@@ -813,7 +818,8 @@ async function runLauncher() {
   if (cfg.clip) comfort.startClip().catch(e => log('Zwischenablage:', e.message));
   // Ton über den Monitor: beobachten, nach Standby und nach dem Anmelden (Autostart) einmal neu verbinden.
   let soundTold = 0;
-  const startSound = login => sound.start({ env: updater.cleanEnv, login, done: (r, why) => {
+  sound.init({ base: BASE, env: updater.cleanEnv });
+  const startSound = login => sound.start({ env: updater.cleanEnv, base: BASE, login, done: (r, why) => {
     send();
     // Ging es automatisch schief, einmal je Stunde Bescheid geben (sonst still, wie unter Windows).
     if (!r.ok && !r.skip && Date.now() - soundTold > 3600e3 && Notification.isSupported()) { soundTold = Date.now(); new Notification({ title: 'Ton ließ sich nicht neu verbinden', body: r.msg, icon: iconOf('tapeo') }).show(); }

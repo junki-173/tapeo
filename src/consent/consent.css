@@ -14,3 +14,5 @@ li b { color:var(--fg); font-weight:600; }
 button { font:inherit; padding:8px 16px; border-radius:8px; border:1px solid var(--acc); background:var(--acc); color:var(--bg); cursor:pointer; }
 button.quiet { background:transparent; color:var(--fg); border-color:var(--line); }
 #more { margin-left:auto; color:var(--link); font-size:14px; }
+.never { display:flex; align-items:center; gap:8px; color:var(--mut); font-size:14px; cursor:pointer; user-select:none; }
+.never input { width:17px; height:17px; margin:0; accent-color:var(--hl, var(--acc)); }

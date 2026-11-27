@@ -122,6 +122,7 @@ process.env.PATH = dir + ':' + process.env.PATH;
 Object.assign(process.env, { TAPEO_TEST_ASOUND: asound, TAPEO_TEST_SOUND_RESUME: '100', TAPEO_TEST_SOUND_LOGIN: '100', TAPEO_TEST_SOUND_MONITOR: '150', TAPEO_TEST_SOUND_ELD: '100',
   TAPEO_TEST_SOUND_STALL: '300', TAPEO_TEST_SOUND_GAP: '3000', TAPEO_TEST_SOUND_MAXH: '30', TAPEO_TEST_SOUND_SWITCH: '50' });
 const sound = require('../src/sound');
+sound.init({ base: dir });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const callList = () => fs.readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean);
 const switches = () => callList().filter(l => l.startsWith('set-card-profile'));
@@ -162,8 +163,8 @@ let done = [];
   assert.strictEqual(switches().length, 0);
   console.log('ok   ohne erreichbares PipeWire: Meldung statt Umschalten');
 
-  // Automatik
-  await sound.start({ done: (res, why) => done.push(why), login: true });
+  // Automatik (mit Verlauf in sound.json)
+  await sound.start({ base: dir, done: (res, why) => done.push(why), login: true });
   await wait(700);
   assert.deepStrictEqual(done, ['login'], 'einmal nach dem Anmelden');
   console.log('ok   nach dem Anmelden einmal neu verbunden');
@@ -217,6 +218,16 @@ let done = [];
   sound.resumed(); setEld(false); await wait(300); setEld(true); await wait(1500);
   assert.strictEqual(switches().length, 0, 'nichts umgeschaltet: ' + switches().join(' | '));
   console.log('ok   Ton über das Headset: tapeo schaltet nichts um');
+  // Verlauf: alle Reparaturen mit Grund, auch nach dem Neuladen des Moduls
+  const v = sound.view();
+  assert.ok(v.stats && v.stats.n >= 9, 'Statistik: ' + JSON.stringify(v.stats));
+  assert.ok(v.stats.by.some(x => /Standby/.test(x.why)) && v.stats.by.some(x => /Monitor/.test(x.why)) && v.stats.by.some(x => /von Hand/.test(x.why)), 'Gründe gezählt');
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'sound.json'), 'utf8'));
+  assert.strictEqual(saved.log.length, v.stats.n);
+  delete require.cache[require.resolve('../src/sound')];
+  const s2 = require('../src/sound'); s2.init({ base: dir });
+  assert.strictEqual(s2.view().stats.n, v.stats.n, 'Statistik bleibt über Neustarts');
+  console.log('ok   Statistik: ' + v.stats.n + '× (' + v.stats.by.map(x => x.n + '× ' + x.why).join(', ') + '), bleibt über Neustarts');
   sound.stop(); clearInterval(ticker);
   console.log('\nalles ok');
   process.exit(0);

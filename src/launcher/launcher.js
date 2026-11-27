@@ -101,6 +101,9 @@ function paint(s) {
   $('sound').checked = !!s.sound; $('sound').disabled = !sd.can && !s.sound; $('soundHow').textContent = sd.how || '';
   $('soundFix').disabled = !sd.can;
   $('soundLast').textContent = sd.last ? 'Zuletzt ' + (sd.last.ok ? 'neu verbunden' : 'versucht') + ' ' + when(sd.last.at) + ', ' + sd.last.why + '.' : '';
+  // „Bisher 7× neu verbunden: 4× nach dem Standby, 2× als der Monitor wieder anging, 1× von Hand (seit 27.11.)“
+  const ss = sd.stats;
+  $('soundStats').textContent = ss ? 'Bisher ' + ss.n + '× neu verbunden: ' + ss.by.map(x => x.n + '× ' + x.why).join(', ') + ' (seit ' + new Date(ss.since).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) + ')' + (ss.fails ? ', davon ' + ss.fails + '× nicht ganz geklappt' : '') + '.' : '';
   const fi = s.fileIcons || [];
   $('fiWord').checked = fi.includes('word'); $('fiExcel').checked = fi.includes('excel'); $('fiPpt').checked = fi.includes('powerpoint');
   const of = s.office || {};
@@ -108,7 +111,7 @@ function paint(s) {
   $('officeId').hidden = !!of.builtIn;
   if (!of.builtIn && document.activeElement !== $('msId')) $('msId').value = of.id || '';
   $('officeHow').textContent = !of.id ? 'Einmal die Anwendungs-ID der App-Registrierung „Tapeo“ bei Microsoft eintragen, dann ist alles bereit.'
-    : (of.on ? 'Beim ersten Öffnen fragt Microsoft einmal nach deiner Zustimmung. Während das Fenster offen ist, liegt eine Arbeitskopie in OneDrive unter „Tapeo“.' : 'Aus: Office-Dateien öffnen mit dem Programm, das du sonst eingestellt hast.');
+    : (of.on ? 'Beim ersten Öffnen fragt Microsoft einmal nach deiner Zustimmung. Während du arbeitest und kurz danach liegt eine Arbeitskopie in OneDrive unter „Tapeo“.' : 'Aus: Office-Dateien öffnen mit dem Programm, das du sonst eingestellt hast.');
   const dd = s.deskdir || {};
   $('fDesk').hidden = !dd.show;
   if (dd.show) for (const n of document.querySelectorAll('#fDesk .dname')) n.textContent = dd.name || 'Schreibtisch';

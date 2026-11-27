@@ -118,8 +118,23 @@ function altProfile(card) {
   return (h[0] || ok.sort((a, b) => b.prio - a.prio)[0] || { name: 'off' }).name;
 }
 
+// ---------- Verlauf (Seb, 28.11.2026: „die gesammelte Statistik“ finde ich gut) ----------
+// Jede Reparatur mit Zeit, Grund und Ergebnis in <BASE>/sound.json (höchstens 200), damit auf der Karte steht,
+// welcher Auslöser wie oft gegriffen hat, auch über Neustarts hinweg.
+let base = null, log200 = [];
+const histFile = () => base && path.join(base, 'sound.json');
+function init(o = {}) {
+  if (o.base && o.base !== base) { base = o.base; try { const j = JSON.parse(fs.readFileSync(histFile(), 'utf8')); log200 = Array.isArray(j.log) ? j.log : []; } catch { log200 = []; } }
+  if (o.env) childEnv = o.env;
+}
+function remember(e) {
+  log200.push(e); if (log200.length > 200) log200 = log200.slice(-200);
+  if (!histFile()) return;
+  try { fs.mkdirSync(base, { recursive: true }); const tmp = histFile() + '.' + process.pid; fs.writeFileSync(tmp, JSON.stringify({ log: log200 })); fs.renameSync(tmp, histFile()); } catch (err) { log('Ton: Verlauf', err.message); }
+}
+
 // ---------- Neu verbinden ----------
-let busy = null, last = null;
+let busy = null;
 const history = []; // Zeitpunkte automatischer Reparaturen (Rate-Grenze)
 async function reconnect(why, { auto = false } = {}) {
   if (busy) return busy;
@@ -151,7 +166,7 @@ async function reconnect(why, { auto = false } = {}) {
     if (now && now.ok && now.name !== sinkName) { const d = await pactl(['set-default-sink', sinkName]); log('Ton: Standard-Ausgang zurück auf', sinkName, d.ok ? 'ok' : d.err.trim()); now = await current(); }
     const ok = back && now && now.ok && now.card && now.card.active === prof && now.name === sinkName;
     try { await refreshWatched(); if (watched) eldPrev = eldState(watched.card); } catch {}
-    last = { at: Date.now(), why, ok };
+    remember({ at: Date.now(), why, ok: !!ok });
     log('Ton:', ok ? 'neu verbunden' : 'neu verbinden unvollständig', JSON.stringify({ profile: now && now.card && now.card.active, sink: now && now.name }));
     return ok ? { ok: true, msg: 'Ton neu verbunden.' } : { ok: false, msg: 'Neu verbinden hat nicht ganz geklappt. Details stehen im Protokoll.' };
   })().finally(() => { busy = null; });
@@ -253,8 +268,8 @@ function startJournal() {
 
 const info = { cur: null };
 // Schalter an/aus. env: Umgebung für Kindprozesse (ohne AppImage-Spuren); done(result, why) nach jeder Reparatur.
-async function start({ env, done, login } = {}) {
-  if (env) childEnv = env;
+async function start({ env, done, login, base: b } = {}) {
+  init({ env, base: b });
   if (done) onDone = done;
   enabled = true;
   await refreshWatched();
@@ -285,8 +300,15 @@ function view() {
   if (!can) how = 'Dafür fehlt das Programm pactl (Paket pulseaudio-utils bzw. libpulse).';
   else if (info.cur && !info.cur.hdmi) how = `Gerade läuft der Ton über „${info.cur.desc}“. tapeo greift nur ein, wenn der Ton über den Monitor läuft.`;
   else if (info.cur) how = `Ausgang: ${info.cur.desc}`;
-  const l = last ? { at: last.at, ok: last.ok, why: WHY[last.why] || last.why } : null;
-  return { can, how, last: l };
+  const e = log200[log200.length - 1], l = e ? { at: e.at, ok: e.ok, why: WHY[e.why] || e.why } : null;
+  // Statistik: wie oft insgesamt, je Grund (häufigster zuerst), seit wann
+  let stats = null;
+  if (log200.length) {
+    const by = {}; for (const x of log200) by[x.why] = (by[x.why] || 0) + 1;
+    stats = { n: log200.length, since: log200[0].at, fails: log200.filter(x => !x.ok).length,
+      by: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ why: WHY[k] || k, n })) };
+  }
+  return { can, how, last: l, stats };
 }
 
-module.exports = { start, stop, resumed, reconnect, current, view, peek, parseSinks, parseCards, altProfile, isHdmi, eldState, pcmStatus };
+module.exports = { init, start, stop, resumed, reconnect, current, view, peek, parseSinks, parseCards, altProfile, isHdmi, eldState, pcmStatus };
