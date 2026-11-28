@@ -71,13 +71,18 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FEHLER ') + what); if
 const start = (extra = {}) => spawn(electron, [root, '--tapeo-app=powerpoint', '--class=tapeo-powerpoint', ...flags, doc], { env: { ...env, ...extra }, stdio: ['ignore', 'inherit', 'inherit'] });
 
 // --- 1. Kreuz, während Office noch speichert ---
-let p = start();
+const logf = join(cfg, 'tapeo.log'), hints = () => { try { return (readFileSync(logf, 'utf8').match(/Hinweis Schließen gezeigt/g) || []).length; } catch { return 0; } };
+const CI = { TAPEO_TEST_CLOSEINFO: '1', TAPEO_TEST_CLOSEINFO_AUTO: '700' };
+let p = start(CI);
 check(await until(() => docLoads() === 1), 'Datei hochgeladen und in PowerPoint offen');
 check(journal() && journal().state === 'open', 'Merkliste: Datei als offen vermerkt');
+await wait(2000);
+check(hints() === 0, 'beim Öffnen kein Hinweis „Wird im Hintergrund gespeichert“');
 mode = 'edit'; await wait(400);
 p.kill('SIGUSR2'); const tClose = Date.now();
 await wait(1800);
 check(p.exitCode === null && !seen.includes('POST /save'), 'Fenster wartet versteckt, solange Office noch nicht gespeichert hat');
+check(await until(() => hints() === 1, 4000), 'Kreuz mit ungespeicherten Änderungen: Hinweis erscheint');
 check(await until(() => seen.includes('POST /save'), 6000), 'Office durfte fertig speichern');
 check(await until(() => readFileSync(doc, 'utf8') === 'Fassung aus der letzten Sekunde', 8000), 'letzte Änderung landet in der Datei');
 check(await until(() => p.exitCode !== null, 15000), 'Programm endet danach (' + ((Date.now() - tClose) / 1000).toFixed(1) + ' s)');
@@ -120,6 +125,7 @@ p.kill('SIGTERM');
 check(await until(() => p.exitCode !== null, 20000), 'SIGTERM: Programm endet sauber');
 check(seen.includes('POST /save') && seen.lastIndexOf('POST /save') > seen.lastIndexOf('GET /doc'), 'SIGTERM: Office durfte vorher speichern');
 check(journal() && journal().state === 'closed', 'SIGTERM: in der Merkliste als geschlossen');
+check(hints() === 1, 'Herunterfahren: kein Hinweis');
 // --- 5. Datei auf der Platte inzwischen mit einem anderen Programm geändert, dann wieder öffnen ---
 mode = '0'; await wait(50); writeFileSync(doc, 'Mit LibreOffice geändert');
 const up1 = uploads.length, b5 = seen.length;
@@ -128,6 +134,12 @@ check(await until(() => docLoads() === 4), 'nach Änderung auf der Platte wieder
 check(uploads.length === up1 + 1 && uploads[uploads.length - 1] === 'Mit LibreOffice geändert', 'die neuere Datei von der Platte ersetzt die Arbeitskopie');
 check(!seen.slice(b5).includes('DELETE /g/me/drive/items/F1'), 'dabei nichts gelöscht');
 p.kill('SIGTERM'); await until(() => p.exitCode !== null, 20000);
+// --- 6. Kreuz ohne ungespeicherte Änderungen: kein Hinweis ---
+mode = '0'; p = start(CI);
+check(await until(() => docLoads() === 5), 'noch einmal geöffnet');
+await wait(800); p.kill('SIGUSR2');
+check(await until(() => p.exitCode !== null, 15000), 'Kreuz ohne offene Änderungen: Programm endet');
+check(hints() === 1, 'Kreuz ohne offene Änderungen: kein Hinweis');
 check(!readdirSync(join(home, 'docs')).some(f => f.includes('.tapeo-') || f.includes('(aus ')), 'keine Zwischendateien oder Konfliktkopien');
 try { p.kill('SIGKILL'); } catch {}
 srv.close();

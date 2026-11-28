@@ -256,7 +256,7 @@ function guardOpen(wc, win, inside, icon, title) {
 const CLOSE_GRACE = +(process.env.TAPEO_TEST_CLOSE_GRACE || 1200);
 const CLOSE_MAX = +(process.env.TAPEO_TEST_CLOSE_MAX || 90000);
 function guardClose(win, what) {
-  let state = 0, t0 = 0, timer = null, told = false; // 0 offen, 1 versteckt und wartet, 2 Schließen läuft
+  let state = 0, t0 = 0, timer = null, told = false, at = null; // 0 offen, 1 versteckt und wartet, 2 Schließen läuft
   const wc = win.webContents;
   const attempt = () => { timer = null; if (win.isDestroyed()) return; state = 2; win.close(); };
   win.on('close', e => {
@@ -264,6 +264,7 @@ function guardClose(win, what) {
     e.preventDefault();
     if (state === 1) return;
     state = 1; t0 = Date.now();
+    try { at = win.getBounds(); } catch {}
     try { wc.setBackgroundThrottling(false); } catch {}
     win.hide();
     log('Fenster zu:', what(), '– speichert im Hintergrund fertig');
@@ -273,7 +274,8 @@ function guardClose(win, what) {
     if (state !== 2) return;
     if (Date.now() - t0 > CLOSE_MAX) { log('Seite hält das Schließen seit', Math.round(CLOSE_MAX / 1000), 's auf, schließe trotzdem:', what()); e.preventDefault(); return; }
     state = 1;
-    if (!told) { told = true; log('Seite speichert noch, warte:', what()); }
+    // Office hält auf = Änderungen waren noch nicht gespeichert: einmal erklären, dass das so in Ordnung ist (closeinfo.js).
+    if (!told) { told = true; log('Seite speichert noch, warte:', what()); if (!shuttingDown) closeinfo.show(BASE, at); }
     timer = setTimeout(attempt, 1000);
   });
   win.on('closed', () => { if (state && t0) log('Fenster geschlossen nach', ((Date.now() - t0) / 1000).toFixed(1), 's:', what()); });
@@ -385,7 +387,6 @@ async function runApp() {
   }
   // Fenster sofort zeigen, die Seite erst laden, wenn die Anmeldung übernommen ist.
   const first = webWindow(null, ME.name, iconOf(ME.id), inside, ME.urlMsa);
-  if (ME.sync) first.webContents.once('did-finish-load', () => setTimeout(() => closeinfo.show(BASE, first), 1500));
   if (ME.sync) await setupShared(reset => { if (reset) BrowserWindow.getAllWindows().forEach(w => w.webContents.loadURL(urlOf(ME))); });
   downloads();
   if (!first.isDestroyed()) first.loadURL(urlOf(ME));
@@ -450,7 +451,6 @@ async function openLocal(file) {
   const inside = catalog.insideFor(ME);
   const win = webWindow(null, ME.name, iconOf(ME.id), inside, null);
   win.tapeoFile = file;
-  win.webContents.once('did-finish-load', () => setTimeout(() => closeinfo.show(BASE, win), 900));
   const name = path.basename(file);
   win.loadURL(infoPage(name, 'Wird für ' + escH(ME.name) + ' vorbereitet …'));
   let started = false;
@@ -570,8 +570,6 @@ async function runLauncher() {
     win.on('close', e => { if (tray && !quitting) { e.preventDefault(); win.hide(); } });
     systheme.apply(win);
     win.loadFile(path.join(__dirname, 'launcher', 'index.html'));
-    // Hinweis „Office-Fenster schließen“ (closeinfo.js), einmal je Start, bis „Nicht wieder erinnern“
-    const w = win; w.webContents.once('did-finish-load', () => { if (cfg.welcomed) setTimeout(() => closeinfo.show(BASE, w), 700); });
   };
 
   const msInside = catalog.insideFor({ url: 'https://www.office.com/', sync: true });
@@ -798,7 +796,7 @@ async function runLauncher() {
   });
   if (process.env.TAPEO_TEST_INSTALL) setTimeout(() => upd.update(process.env.TAPEO_TEST_INSTALL).then(() => integ()), 300);
   // Erster Start: Entscheidung für die Symbole.
-  ipcMain.handle('welcome', (_e, original) => { cfg.welcomed = true; cfg.original = !!original; save(); integ(); send(); fetchIcons(); setTimeout(() => { if (win && !win.isDestroyed()) closeinfo.show(BASE, win); }, 600); });
+  ipcMain.handle('welcome', (_e, original) => { cfg.welcomed = true; cfg.original = !!original; save(); integ(); send(); fetchIcons(); });
   // Symbole verwerfen und neu holen.
   ipcMain.handle('reicons', () => {
     try { for (const f of fs.readdirSync(path.join(BASE, 'icons'))) if (f !== '.v2') fs.unlinkSync(path.join(BASE, 'icons', f)); } catch {}

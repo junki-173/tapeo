@@ -273,7 +273,7 @@ async function writeDiag(kind, before, after, note) {
 const diagCount = () => { try { return fs.readdirSync(diagDir()).filter(f => /\.txt$/.test(f)).length; } catch { return 0; } };
 
 // ---------- Neu verbinden ----------
-let busy = null, ownUntil = 0, quietUntil = 0;
+let busy = null, ownUntil = 0, quietUntil = 0, profAt = 0, jHintAt = 0;
 const history = []; // Zeitpunkte automatischer Reparaturen (Rate-Grenze)
 async function reconnect(why, { auto = false } = {}) {
   if (busy) return busy;
@@ -331,6 +331,10 @@ function schedule(why, ms) {
     while (history.length && t - history[0] > 3600e3) history.shift();
     if (busy) return;
     const quiet = (k, ...m) => { if (t - (logged[k] || 0) > 60000) { logged[k] = t; log(...m); } };
+    // Jemand stellt gerade selbst um: nicht dazwischenschalten.
+    if (flip) return log('Ton: kein neues Verbinden (' + why + '), es wird gerade von Hand umgestellt');
+    // Journal-Meldung rund um einen Profilwechsel (das Karten-Ereignis kann nach der Meldung ankommen): dessen Folge.
+    if (why === 'journal' && Math.abs(profAt - jHintAt) < QUIET_AFTER) return log('Ton: Hinweis im Journal gehörte zu einem Profilwechsel, kein Fehler');
     if (history.length && t - history[history.length - 1] < MIN_GAP) return quiet('gap', 'Ton: kein neues Verbinden (' + why + '), eben erst passiert');
     if (history.length >= MAX_HOUR) return quiet('hour', 'Ton: kein neues Verbinden (' + why + '), schon', MAX_HOUR, 'Mal in der letzten Stunde');
     const tr = tries[why] || (tries[why] = { n: 0, last: 0 });
@@ -437,8 +441,9 @@ function journalLine(line) {
   // Während und kurz nach einem Profilwechsel (tapeo oder von Hand) sind solche Meldungen dessen Folge, kein Fehler.
   if (busy || Date.now() < Math.max(quietUntil, ownUntil)) { log('Ton: Hinweis im Journal kurz nach einem Profilwechsel, kein Fehler:', line.slice(0, 120)); return; }
   log('Ton: Hinweis im Journal:', line.slice(0, 160));
+  jHintAt = Date.now();
   snapSoon(0);
-  schedule('journal', 1500);
+  schedule('journal', 2500); // Zeit, damit ein gleichzeitiges Umstellen (Karten-Ereignis) vorher ankommt
 }
 function startJournal() {
   if (journal || process.env.TAPEO_NO_JOURNAL) return;
@@ -469,8 +474,11 @@ async function cardEvent() {
   if (flip && t - flip.at > FLIP_WINDOW) flip = null;
   if (p === track.prof) return;
   const prev = track.prof; track.prof = p;
-  quietUntil = t + QUIET_AFTER;
+  quietUntil = t + QUIET_AFTER; profAt = t;
   if (busy || t < ownUntil) return;
+  // Von außen umgestellt: geplantes eigenes Neuverbinden fällt weg (der Zustand ändert sich ohnehin gerade).
+  for (const k of ['journal', 'stuck', 'stall', 'stuckCheck']) if (timers[k]) { clearTimeout(timers[k]); delete timers[k]; if (k !== 'stuckCheck') log('Ton: geplantes Neuverbinden (' + k + ') entfällt, Profil wurde von außen umgestellt'); }
+  stuckSince = {};
   if (t - hdmiAt > FLIP_WINDOW && !flip) return; // Ton lief da gar nicht über den Monitor
   log('Ton: Profil von außen umgestellt:', prev, '→', p);
   if (!flip) { flip = { from: prev, at: t, before: lastSnap }; return; }

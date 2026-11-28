@@ -183,7 +183,7 @@ const JLINE = 'Nov 27 22:45:15 schreiberling wireplumber[1169]: wp-event-dispatc
 let done = [];
 const tapeoDone = () => done.filter(w => w !== 'user');
 // Warten, bis n Reparaturen gemeldet sind (höchstens ms), danach noch kurz, damit nichts Weiteres untergeht
-const until = async (n, ms = 6000) => { const t = Date.now(); while (tapeoDone().length < n && Date.now() - t < ms) await wait(50); };
+const until = async (n, ms = 12000) => { const t = Date.now(); while (tapeoDone().length < n && Date.now() - t < ms) await wait(50); };
 
 (async () => {
   // Lesen wie bei Seb
@@ -301,8 +301,9 @@ const until = async (n, ms = 6000) => { const t = Date.now(); while (tapeoDone()
   await wait(2500); done = []; reset();
   const u0 = (sound.view().user || { n: 0 }).n, nU = diags('user').length;
   setInput(5137, {}); await wait(600); // frische Momentaufnahme vorher
+  fs.appendFileSync(jfile, JLINE + '\n'); // Folge des Umstellens, kommt hier sogar vor dem Karten-Ereignis an
   user('output:hdmi-stereo-extra1'); await wait(300);
-  fs.appendFileSync(jfile, JLINE + '\n'); // Folge des Umstellens, kein Fehler
+  fs.appendFileSync(jfile, JLINE + '\n'); // und noch einmal danach
   await wait(900); user('output:hdmi-stereo');
   for (let t = Date.now(); !done.includes('user') && Date.now() - t < 4000;) await wait(50);
   await wait(1500);

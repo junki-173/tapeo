@@ -1,8 +1,10 @@
-// Hinweis „Office-Fenster schließen“ (Seb, 28.11.2026: „wenn tapeo oder eine Office-App das nächste Mal gestartet wird,
-// ein Popup, das das erklärt … mit Checkmark ‚Nicht wieder erinnern‘ im selben Fenster lässt es sich ausschalten“).
-// Erklärt das Schließen ohne Datenverlust (main.js guardClose, onedrive.js finish/resume/settle). Einmal je Programmstart,
-// bis jemand „Nicht wieder erinnern“ anhakt (Marke <BASE>/close-info-off, gilt für Launcher und alle Apps).
-// In Tests aus, außer mit TAPEO_TEST_CLOSEINFO.
+// Hinweis „Wird im Hintergrund gespeichert“ (Seb, 28.11.2026: Popup mit „Nicht wieder erinnern“; dann: „nur, wenn man eine
+// Office-App mit X schließt, ohne dass man vorher speicherte“, nicht schon beim Öffnen von tapeo).
+// Kommt nur, wenn ein Office-Fenster per Kreuz zugeht und Office das Schließen aufhält, weil Änderungen noch unterwegs sind
+// (main.js guardClose, will-prevent-unload). Erklärt das Schließen ohne Datenverlust (onedrive.js finish/resume/settle).
+// Höchstens einmal je Programmstart, bis jemand „Nicht wieder erinnern“ anhakt (Marke <BASE>/close-info-off, gilt für alle
+// Apps). Eigenes Fenster ohne Elternfenster: das Office-Fenster ist da schon versteckt und geht gleich ganz zu.
+// In Tests aus, außer mit TAPEO_TEST_CLOSEINFO (TAPEO_TEST_CLOSEINFO_AUTO=<ms>: schließt sich selbst).
 const fs = require('node:fs');
 const path = require('node:path');
 const { BrowserWindow, ipcMain, shell } = require('electron');
@@ -13,12 +15,13 @@ const mark = base => path.join(base, 'close-info-off');
 let shown = false;
 const wanted = base => !fs.existsSync(mark(base)) && (!process.env.TAPEO_TEST_HOME || !!process.env.TAPEO_TEST_CLOSEINFO);
 
-// parent: Fenster, über dem der Hinweis stehen soll (Launcher oder Dokument). Gibt das Fenster zurück oder null.
-function show(base, parent) {
+// near: Lage des eben geschlossenen Fensters ({ x, y, width, height }), der Hinweis steht mittig darüber. Gibt das Fenster zurück oder null.
+const W = 500, H = 372;
+function show(base, near) {
   if (shown || !wanted(base)) return null;
-  if (!parent || parent.isDestroyed()) return null;
   shown = true;
-  const win = new BrowserWindow({ width: 500, height: 360, useContentSize: true, parent, title: 'Tapeo – Office-Fenster schließen', autoHideMenuBar: true,
+  const at = near && near.width ? { x: Math.round(near.x + (near.width - W) / 2), y: Math.round(near.y + Math.max(0, (near.height - H) / 3)) } : {};
+  const win = new BrowserWindow({ width: W, height: H, ...at, useContentSize: true, title: 'Tapeo – wird gespeichert', autoHideMenuBar: true,
     show: false, minimizable: false, maximizable: false, backgroundColor: '#f3f3f4',
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'consent', 'preload.js') } });
   win.on('page-title-updated', e => e.preventDefault());
@@ -34,10 +37,8 @@ function show(base, parent) {
   };
   ipcMain.on('closing', onMsg);
   win.on('closed', () => ipcMain.removeListener('closing', onMsg));
-  // Geht das Fenster darunter zu, geht der Hinweis mit.
-  const bye = () => { if (!win.isDestroyed()) win.destroy(); };
-  parent.once('closed', bye); parent.once('hide', bye);
   win.once('ready-to-show', () => { if (!win.isDestroyed()) { win.show(); win.focus(); } });
+  if (process.env.TAPEO_TEST_CLOSEINFO_AUTO) setTimeout(() => { if (!win.isDestroyed()) win.close(); }, +process.env.TAPEO_TEST_CLOSEINFO_AUTO);
   win.loadFile(path.join(__dirname, 'consent', 'closing.html'));
   log('Hinweis Schließen gezeigt');
   return win;
