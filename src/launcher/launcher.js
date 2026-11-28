@@ -101,9 +101,12 @@ function paint(s) {
   $('sound').checked = !!s.sound; $('sound').disabled = !sd.can && !s.sound; $('soundHow').textContent = sd.how || '';
   $('soundFix').disabled = !sd.can;
   $('soundLast').textContent = sd.last ? 'Zuletzt ' + (sd.last.ok ? 'neu verbunden' : 'versucht') + ' ' + when(sd.last.at) + ', ' + sd.last.why + '.' : '';
-  // „Bisher 7× neu verbunden: 4× nach dem Standby, 2× als der Monitor wieder anging, 1× von Hand (seit 27.11.)“
-  const ss = sd.stats;
-  $('soundStats').textContent = ss ? 'Bisher ' + ss.n + '× neu verbunden: ' + ss.by.map(x => x.n + '× ' + x.why).join(', ') + ' (seit ' + new Date(ss.since).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) + ')' + (ss.fails ? ', davon ' + ss.fails + '× nicht ganz geklappt' : '') + '.' : '';
+  // „Bisher 3× neu verbunden: 2× weil ein Programm nicht durchkam, 1× von Hand (seit 27.11.). Selbst umgestellt: 1× (zuletzt heute 22:46).“
+  const ss = sd.stats, su = sd.user;
+  $('soundStats').textContent = (ss ? 'Bisher ' + ss.n + '× neu verbunden: ' + ss.by.map(x => x.n + '× ' + x.why).join(', ') + ' (seit ' + new Date(ss.since).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) + ')' + (ss.fails ? ', davon ' + ss.fails + '× nicht ganz geklappt' : '') + '.' : '')
+    + (su ? (ss ? ' ' : '') + 'Selbst umgestellt: ' + su.n + '× (zuletzt ' + when(su.last) + ').' : '');
+  $('soundDiagRow').hidden = !sd.diag;
+  $('soundDiagN').textContent = sd.diag ? sd.diag + (sd.diag === 1 ? ' Aufzeichnung' : ' Aufzeichnungen') + ' von vorher und nachher' : '';
   const fi = s.fileIcons || [];
   $('fiWord').checked = fi.includes('word'); $('fiExcel').checked = fi.includes('excel'); $('fiPpt').checked = fi.includes('powerpoint');
   const of = s.office || {};
@@ -227,6 +230,7 @@ $('soundFix').addEventListener('click', async e => {
   try { res(await window.tapeo.soundFix()); } catch (err) { toast('Ging nicht: ' + err.message, 'err'); }
   b.disabled = false;
 });
+$('soundDiag').addEventListener('click', async () => { try { const r = await window.tapeo.soundDiag(); if (!r.ok) toast(r.msg, 'err'); } catch (err) { toast('Ging nicht: ' + err.message, 'err'); } });
 $('emojiGear').addEventListener('click', () => { const o = $('emojiOpts'), on = o.hidden; o.hidden = !on; $('emojiGear').setAttribute('aria-expanded', String(on)); });
 // Erklärungen auf tapaint.app im Standardbrowser
 for (const b of document.querySelectorAll('.flink[data-url]')) b.addEventListener('click', () => window.tapeo.ext(b.dataset.url));

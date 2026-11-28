@@ -1,22 +1,30 @@
 // Ton über den Monitor (HDMI/DisplayPort) wieder verbinden, wie Sebs Handgriff, nur von selbst (Seb, 26./27.11.2026:
 // „das manuelle Hin- und Herstellen würde ich gerne automatisieren per Slider … wie unter Windows, wo es einfach funzt“).
 //
-// Sebs Aufbau: Soundanlage am Monitor, Monitor zweimal an der NVIDIA-Karte (DisplayPort und HDMI). Nach Standby oder
-// wenn der Monitor wieder angeht, läuft der Ton sporadisch „ins Leere“: PipeWire meldet den Ausgang als laufend, das
-// Kabel als erkannt (ELD gültig), aber es kommt nichts an. Was jedes Mal hilft: Profil der Karte auf ein anderes und
-// zurück (HDMI → HDMI 2 → HDMI). Das öffnet den Ausgang neu. Kaputt-Snapshot 27.11.2026: alles sah gesund aus, einziger
-// Hinweis im Journal war WirePlumbers „link failed: 1 of 1 PipeWire links failed to activate“.
+// Sebs Aufbau: Soundanlage am Monitor, Monitor zweimal an der NVIDIA-Karte (DisplayPort und HDMI). Sporadisch läuft der
+// Ton „ins Leere“. Was jedes Mal hilft: Profil der Karte auf ein anderes und zurück (HDMI → HDMI 2 → HDMI). Das öffnet den
+// Ausgang neu, und WirePlumber verbindet alle Programme frisch. Kaputt-Snapshot 27.11.2026 22:45: Ausgang RUNNING, ELD
+// gültig, Firefox aktiv verbunden, Spotify pausiert; einziger Hinweis war 39 s vorher WirePlumbers
+// „link failed: 1 of 1 PipeWire links failed to activate“.
 //
-// Wann tapeo neu verbindet (nur, wenn der Standard-Ausgang ein HDMI/DP-Ausgang einer ALSA-Karte ist):
-//   resume   – nach dem Aufwachen aus dem Standby (main.js, powerMonitor), RESUME_DELAY später
-//   login    – einmal nach dem Anmelden (Autostart), LOGIN_DELAY später
-//   monitor  – ELD einer Schnittstelle der Karte wird gültig (Monitor an, KVM zurück, Kabel), MONITOR_DELAY später
-//   journal  – WirePlumber/PipeWire melden, dass etwas sich nicht mit dem Ausgang verbinden ließ
+// Neu verbunden wird nur, wenn tapeo einen Fehler sieht (Seb, 28.11.2026: „tatsächlich detektieren, wann der fehlerhafte
+// Zustand eintritt, und es nur dann ausführen“; vorher auch blind nach Anmelden, Standby und Monitor an, das zeigte bei
+// jedem Start Plasmas Lautsprecher-Meldung). Nur, wenn der Standard-Ausgang ein HDMI/DP-Ausgang einer ALSA-Karte ist:
+//   journal  – WirePlumber/PipeWire melden, dass sich ein Programm nicht mit dem Ausgang verbinden ließ, oder ALSA-Fehler
+//              genau dieses Ausgangs (nicht in den QUIET_AFTER nach einem Profilwechsel: dann sind sie dessen Folge)
+//   stuck    – ein Programm will spielen (pulse.corked = false), sein Strom läuft aber nicht (pactl „Corked: yes“ =
+//              Knoten nicht RUNNING), länger als STUCK_WAIT. Geprüft nach jeder Änderung an einem Strom (pactl subscribe).
 //   stall    – PipeWire spielt, aber die Soundkarte steht (hw_ptr bewegt sich nicht)
-//   manual   – Knopf „Jetzt reparieren“ / Infobereich „Ton reparieren“ (auch für andere Ausgänge)
-// Neu verbinden: Profil auf ein anderes verfügbares Ausgabeprofil derselben Karte (lieber ein HDMI-Profil, sonst „off“)
-// und zurück, danach den Standard-Ausgang wieder setzen und prüfen. Höchstens alle MIN_GAP, höchstens MAX_HOUR je
-// Stunde (automatisch). Jede Reparatur steht mit Grund im Protokoll und im Launcher („Zuletzt …“).
+//   manual   – Knopf „Jetzt neu verbinden“ / Infobereich „Ton neu verbinden“ (auch für andere Ausgänge)
+// Je Grund höchstens TRIES Mal in BACKOFF (hilft es nicht, nicht im Kreis schalten), insgesamt höchstens alle MIN_GAP und
+// MAX_HOUR je Stunde.
+//
+// Lernen statt raten: Stellt jemand das Profil selbst um und zurück (Plasma-Audioeinstellungen), merkt tapeo das an den
+// Ereignissen der Karte (pactl subscribe), zählt es als „von dir umgestellt“ und schreibt eine Aufzeichnung nach
+// <BASE>/sound-diag/: Zustand vorher (letzte Momentaufnahme vor dem ersten Umstellen) und nachher, mit Kurzfassung,
+// Unterschieden und Journal. Dasselbe bei jedem eigenen Neuverbinden. Damit lässt sich das genaue Kaputt-Merkmal finden.
+// Momentaufnahmen (pactl, wpctl, pw-dump, ELD, PCM) nur, solange der Ton über den Monitor läuft: nach Änderungen an
+// Strömen/Ausgängen (frühestens alle SNAP_GAP), nach Standby, wenn der Monitor wieder angeht, sonst alle SNAP_EVERY.
 // Werkzeug: pactl (PipeWire-Pulse und PulseAudio), immer mit LC_ALL=C, damit die Überschriften englisch sind.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,20 +33,34 @@ const { log } = require('./log');
 
 const envMs = (n, d) => { const v = process.env[n]; return v !== undefined && v !== '' && isFinite(+v) ? +v : d; };
 const ASOUND = process.env.TAPEO_TEST_ASOUND || '/proc/asound';
-const RESUME_DELAY = envMs('TAPEO_TEST_SOUND_RESUME', 4000);
-const LOGIN_DELAY = envMs('TAPEO_TEST_SOUND_LOGIN', 12000);
-const MONITOR_DELAY = envMs('TAPEO_TEST_SOUND_MONITOR', 3000);
+const DRM = process.env.TAPEO_TEST_DRM || '/sys/class/drm';
 const ELD_EVERY = envMs('TAPEO_TEST_SOUND_ELD', 3000);
 const STALL_EVERY = envMs('TAPEO_TEST_SOUND_STALL', 15000);
 const MIN_GAP = envMs('TAPEO_TEST_SOUND_GAP', 30000);
 const MAX_HOUR = envMs('TAPEO_TEST_SOUND_MAXH', 6);
 const SWITCH_WAIT = envMs('TAPEO_TEST_SOUND_SWITCH', 700);
+const STUCK_WAIT = envMs('TAPEO_TEST_SOUND_STUCK', 5000);
+const QUIET_AFTER = envMs('TAPEO_TEST_SOUND_QUIET', 10000);
+const TRIES = 2, BACKOFF = envMs('TAPEO_TEST_SOUND_BACKOFF', 10 * 60e3);
+const FLIP_WINDOW = envMs('TAPEO_TEST_SOUND_FLIP', 180e3);
+const AFTER_WAIT = envMs('TAPEO_TEST_SOUND_AFTER', 3000);
+const SNAP_GAP = envMs('TAPEO_TEST_SOUND_SNAPGAP', 30000);
+const SNAP_EVERY = envMs('TAPEO_TEST_SOUND_SNAPEVERY', 5 * 60e3);
+const SNAP_DEBOUNCE = envMs('TAPEO_TEST_SOUND_SNAPDEB', 1500);
+const WATCH_EVERY = envMs('TAPEO_TEST_SOUND_WATCH', 60000);
+const DIAG_KEEP = 12;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 let childEnv = () => ({ ...process.env });
 const pactl = (args, ms = 5000) => new Promise(ok => {
   try {
     execFile('pactl', args, { timeout: ms, encoding: 'utf8', env: { ...childEnv(), LC_ALL: 'C', LANG: 'C' } },
+      (e, out, err) => ok({ ok: !e, out: String(out || ''), err: String(err || (e && e.message) || '') }));
+  } catch (e) { ok({ ok: false, out: '', err: e.message }); }
+});
+const run = (cmd, args, ms = 5000, max = 8 << 20) => new Promise(ok => {
+  try {
+    execFile(cmd, args, { timeout: ms, maxBuffer: max, encoding: 'utf8', env: { ...childEnv(), LC_ALL: 'C', LANG: 'C' } },
       (e, out, err) => ok({ ok: !e, out: String(out || ''), err: String(err || (e && e.message) || '') }));
   } catch (e) { ok({ ok: false, out: '', err: e.message }); }
 });
@@ -51,12 +73,13 @@ function blocks(txt, head) {
   for (const raw of txt.split('\n')) {
     const line = raw.replace(/\r$/, '');
     const m = line.match(new RegExp('^' + head + ' #(\\d+)'));
-    if (m) { cur = { index: +m[1], props: {}, profiles: [], ports: [] }; out.push(cur); sect = null; continue; }
+    if (m) { cur = { index: +m[1], f: {}, props: {}, profiles: [], ports: [] }; out.push(cur); sect = null; continue; }
     if (!cur) continue;
     let k;
     if ((k = line.match(/^\t([A-Za-z][A-Za-z ]*):\s?(.*)$/))) {
       const key = k[1].trim(), val = k[2];
       sect = val === '' ? key : null;
+      if (val !== '') cur.f[key] = val;
       if (key === 'Name') cur.name = val;
       else if (key === 'Description') cur.desc = val;
       else if (key === 'State') cur.state = val;
@@ -77,6 +100,7 @@ function blocks(txt, head) {
 }
 const parseSinks = txt => blocks(txt, 'Sink');
 const parseCards = txt => blocks(txt, 'Card');
+const parseInputs = txt => blocks(txt, 'Sink Input');
 
 async function defaultSinkName() {
   const r = await pactl(['get-default-sink']);
@@ -120,9 +144,10 @@ function altProfile(card) {
 
 // ---------- Verlauf (Seb, 28.11.2026: „die gesammelte Statistik“ finde ich gut) ----------
 // Jede Reparatur mit Zeit, Grund und Ergebnis in <BASE>/sound.json (höchstens 200), damit auf der Karte steht,
-// welcher Auslöser wie oft gegriffen hat, auch über Neustarts hinweg.
+// welcher Auslöser wie oft gegriffen hat, auch über Neustarts hinweg. why 'user' = jemand hat selbst umgestellt.
 let base = null, log200 = [];
 const histFile = () => base && path.join(base, 'sound.json');
+const diagDir = () => base && path.join(base, 'sound-diag');
 function init(o = {}) {
   if (o.base && o.base !== base) { base = o.base; try { const j = JSON.parse(fs.readFileSync(histFile(), 'utf8')); log200 = Array.isArray(j.log) ? j.log : []; } catch { log200 = []; } }
   if (o.env) childEnv = o.env;
@@ -133,8 +158,122 @@ function remember(e) {
   try { fs.mkdirSync(base, { recursive: true }); const tmp = histFile() + '.' + process.pid; fs.writeFileSync(tmp, JSON.stringify({ log: log200 })); fs.renameSync(tmp, histFile()); } catch (err) { log('Ton: Verlauf', err.message); }
 }
 
+// ---------- Momentaufnahmen und Aufzeichnungen ----------
+const readF = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+// Zuletzt bekannte Monitor-Karte (bleibt, auch wenn der Standard-Ausgang beim Umstellen kurz woanders hinspringt)
+let track = null;
+async function snapNow() {
+  const at = Date.now(), t = track;
+  const [def, sinks, inputs, cards, wp, dump] = await Promise.all([
+    pactl(['get-default-sink']), pactl(['list', 'sinks']), pactl(['list', 'sink-inputs']), pactl(['list', 'cards']),
+    run('wpctl', ['status'], 4000), run('pw-dump', [], 6000, 48 << 20)]);
+  const parts = [['pactl get-default-sink', def.out || def.err], ['pactl list sinks', sinks.out || sinks.err], ['pactl list sink-inputs', inputs.out || inputs.err],
+    ['pactl list cards', cards.out || cards.err], ['wpctl status', wp.ok ? wp.out : '(nicht da: ' + wp.err.trim().slice(0, 80) + ')']];
+  const files = {};
+  if (t && t.alsa != null) {
+    const cdir = path.join(ASOUND, 'card' + t.alsa);
+    let names = []; try { names = fs.readdirSync(cdir).filter(f => /^eld#/.test(f)).sort((x, y) => x.localeCompare(y, 'en', { numeric: true })); } catch {}
+    for (const f of names) files[f] = readF(path.join(cdir, f));
+    if (t.dev != null) {
+      const pdir = path.join(cdir, 'pcm' + t.dev + 'p', 'sub0');
+      files['pcm' + t.dev + 'p status (1)'] = readF(path.join(pdir, 'status'));
+      await wait(300);
+      files['pcm' + t.dev + 'p status (2, 0,3 s später)'] = readF(path.join(pdir, 'status'));
+      files['pcm' + t.dev + 'p hw_params'] = readF(path.join(pdir, 'hw_params'));
+      files['pcm' + t.dev + 'p sw_params'] = readF(path.join(pdir, 'sw_params'));
+    }
+  }
+  try { for (const d of fs.readdirSync(DRM)) { const v = readF(path.join(DRM, d, 'status')); if (v != null) files['drm ' + d] = v.trim(); } } catch {}
+  for (const [k, v] of Object.entries(files)) if (v != null) parts.push([k, v]);
+  if (dump.ok) parts.push(['pw-dump', dump.out]); else parts.push(['pw-dump', '(nicht da: ' + dump.err.trim().slice(0, 80) + ')']);
+  return { at, sum: summarize({ def: def.out.trim(), sinks: sinks.out, inputs: inputs.out, cards: cards.out, dump: dump.ok ? dump.out : '', files, track: t }), parts };
+}
+// Kurzfassung: das, worin sich kaputt und heil unterscheiden könnten, je eine Zeile
+function summarize(x) {
+  const L = [];
+  L.push('Standard-Ausgang: ' + (x.def || '?'));
+  const t = x.track;
+  for (const c of parseCards(x.cards || '')) if (t && c.name === t.name) L.push('Karte ' + c.name + ': Profil ' + c.active);
+  const sinks = parseSinks(x.sinks || '');
+  // Ohne Nummern der Ausgänge (ändern sich bei jedem Umstellen), Ströme mit dem Namen ihres Ausgangs
+  for (const k of sinks) L.push('Ausgang ' + k.name + ': ' + (k.state || '?') + (k.activePort ? ', Port ' + k.activePort : ''));
+  const sinkName = n => { const k = sinks.find(y => String(y.index) === String(n)); return k ? k.name : 'nichts (#' + n + ')'; };
+  for (const i of parseInputs(x.inputs || '')) {
+    const p = i.props, m = (p['media.name'] || '').slice(0, 48);
+    L.push('Strom #' + i.index + ' ' + (p['application.name'] || p['node.name'] || '?') + (m ? ' „' + m + '“' : '') + ': an ' + sinkName(i.f.Sink) + ', Corked ' + (i.f.Corked || '?')
+      + ', pulse.corked ' + (p['pulse.corked'] || '–') + (p['node.driver-id'] ? ', Treiber ' + p['node.driver-id'] : ''));
+  }
+  if (x.dump) {
+    try {
+      const all = JSON.parse(x.dump), nodes = {};
+      for (const o of all) if (o && o.type === 'PipeWire:Interface:Node' && o.info) nodes[o.id] = o.info;
+      const nm = id => { const n = nodes[id]; return n ? ((n.props || {})['node.name'] || '#' + id) : '#' + id; };
+      const audio = id => /^(Audio\/Sink|Stream\/Output\/Audio)$/.test(((nodes[id] || {}).props || {})['media.class'] || '');
+      for (const [id, n] of Object.entries(nodes)) if (audio(id)) L.push('Knoten ' + nm(id) + ' (' + n.props['media.class'] + '): ' + n.state + (n.error ? ' [' + n.error + ']' : ''));
+      const links = {};
+      for (const o of all) if (o && o.type === 'PipeWire:Interface:Link' && o.info) {
+        const i = o.info; if (!audio(i['output-node-id']) && !audio(i['input-node-id'])) continue;
+        const k = 'Verbindung ' + nm(i['output-node-id']) + ' → ' + nm(i['input-node-id']) + ': ' + i.state + (i.error ? ' [' + i.error + ']' : '');
+        links[k] = (links[k] || 0) + 1;
+      }
+      for (const [k, n] of Object.entries(links)) L.push(k + (n > 1 ? ' ×' + n : ''));
+    } catch (e) { L.push('pw-dump nicht lesbar: ' + e.message); }
+  }
+  const f = x.files || {};
+  const st = k => { const v = Object.entries(f).find(([n]) => n.includes(k)); return v ? v[1] : null; };
+  const s1 = st('status (1)'), s2 = st('status (2');
+  if (s1 != null) {
+    const g = (v, r) => ((v || '').match(r) || [])[1] || (v && v.trim() === 'closed' ? 'closed' : '?');
+    const h1 = g(s1, /^hw_ptr\s*:\s*(\d+)/m), h2 = g(s2, /^hw_ptr\s*:\s*(\d+)/m);
+    L.push('Soundkarte: ' + g(s1, /^state:\s*(\S+)/m) + (h1 !== '?' && h2 !== '?' ? (h1 === h2 ? ', steht' : ', läuft') : '') + ' (hw_ptr ' + h1 + ' → ' + h2 + ')');
+  }
+  for (const [k, v] of Object.entries(f)) if (/^eld#/.test(k) && v) {
+    const g = r => ((v.match(r) || [])[1] || '');
+    if (g(/^monitor_present\s+(\S+)/m) === '1' || g(/^eld_valid\s+(\S+)/m) === '1') L.push(k + ': ' + g(/^monitor_name\s+(.+)$/m) + ' ' + g(/^connection_type\s+(\S+)/m) + ', gültig ' + g(/^eld_valid\s+(\S+)/m));
+  }
+  for (const [k, v] of Object.entries(f)) if (/^drm /.test(k) && v === 'connected') L.push(k.slice(4) + ': connected');
+  return L;
+}
+let lastSnap = null, snapAt = 0, snapping = null;
+async function takeSnap() {
+  if (snapping) return snapping;
+  snapping = (async () => { try { if (watched) { lastSnap = await snapNow(); snapAt = Date.now(); } } catch (e) { log('Ton: Momentaufnahme', e.message); } })().finally(() => { snapping = null; });
+  return snapping;
+}
+// Nach Änderungen: kurz warten, frühestens SNAP_GAP nach der letzten
+function snapSoon(ms = SNAP_DEBOUNCE) {
+  if (!enabled || !watched) return;
+  soonEarly('snap', Math.max(ms, snapAt + SNAP_GAP - Date.now()), takeSnap);
+}
+const stamp = t => { const d = new Date(t), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + '-' + z(d.getMinutes()) + '-' + z(d.getSeconds()); };
+const KIND = { user: 'von Hand umgestellt (Profil hin und zurück)', 'tapeo-manual': 'tapeo hat neu verbunden (Knopf)', 'tapeo-journal': 'tapeo hat neu verbunden (Meldung im Journal)',
+  'tapeo-stuck': 'tapeo hat neu verbunden (Programm kam nicht durch)', 'tapeo-stall': 'tapeo hat neu verbunden (Soundkarte stand)' };
+async function writeDiag(kind, before, after, note) {
+  const dir = diagDir(); if (!dir) return null;
+  const jr = await run('journalctl', ['--user', '-u', 'wireplumber', '-u', 'pipewire', '-u', 'pipewire-pulse', '--since', '-15min', '--no-pager', '-o', 'short-iso'], 6000);
+  const t = Date.now(), iso = x => new Date(x).toLocaleString('de-DE');
+  const bs = before ? before.sum : [], as = after ? after.sum : [];
+  const key = l => l.replace(/ \(hw_ptr [^)]*\)/, ''), bk = new Set(bs.map(key)), ak = new Set(as.map(key)); // Zählerstände ändern sich immer
+  const out = ['tapeo Ton-Aufzeichnung', 'Was: ' + (KIND[kind] || kind) + (note ? ' – ' + note : ''), 'Wann: ' + iso(t),
+    'Vorher aufgenommen: ' + (before ? iso(before.at) + ' (' + Math.round((t - before.at) / 1000) + ' s vorher)' : 'fehlt'),
+    'Nachher aufgenommen: ' + (after ? iso(after.at) : 'fehlt'), '',
+    '== Nur vorher ==', ...bs.filter(l => !ak.has(key(l))), '', '== Nur nachher ==', ...as.filter(l => !bk.has(key(l))), '',
+    '== Kurzfassung vorher ==', ...bs, '', '== Kurzfassung nachher ==', ...as, '',
+    '== Journal (wireplumber, pipewire, pipewire-pulse; letzte 15 Minuten) ==', (jr.ok ? jr.out : '(nicht lesbar: ' + jr.err.trim().slice(0, 120) + ')').split('\n').slice(-400).join('\n')];
+  for (const [n, sn] of [['Vorher', before], ['Nachher', after]]) if (sn) for (const [k, v] of sn.parts) out.push('', '== ' + n + ': ' + k + ' ==', String(v).replace(/\s+$/, ''));
+  const file = path.join(dir, stamp(t) + '-' + kind + '.txt');
+  try {
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, out.join('\n') + '\n');
+    const all = fs.readdirSync(dir).filter(f => /\.txt$/.test(f)).sort();
+    for (const f of all.slice(0, Math.max(0, all.length - DIAG_KEEP))) { try { fs.unlinkSync(path.join(dir, f)); } catch {} }
+    log('Ton: Aufzeichnung', file);
+    return file;
+  } catch (e) { log('Ton: Aufzeichnung ging nicht', e.message); return null; }
+}
+const diagCount = () => { try { return fs.readdirSync(diagDir()).filter(f => /\.txt$/.test(f)).length; } catch { return 0; } };
+
 // ---------- Neu verbinden ----------
-let busy = null;
+let busy = null, ownUntil = 0, quietUntil = 0;
 const history = []; // Zeitpunkte automatischer Reparaturen (Rate-Grenze)
 async function reconnect(why, { auto = false } = {}) {
   if (busy) return busy;
@@ -146,9 +285,12 @@ async function reconnect(why, { auto = false } = {}) {
     if (auto && !st.hdmi) return { ok: false, skip: true, msg: 'Ton läuft nicht über den Monitor.' };
     const card = st.card, prof = card.active, alt = altProfile(card), sinkName = st.name;
     if (!prof || prof === 'off') return { ok: false, msg: 'Die Karte ist ausgeschaltet.' };
+    if (st.hdmi) setTrack(st);
+    const before = await snapNow().catch(() => null);
+    ownUntil = Infinity;
     log('Ton: verbinde neu (' + why + '):', card.name, prof, '→', alt, '→', prof, '| Ausgang', sinkName);
     const a = await pactl(['set-card-profile', card.name, alt]);
-    if (!a.ok) { log('Ton: Umschalten ging nicht:', a.err.trim()); return { ok: false, msg: 'Umschalten ging nicht: ' + a.err.trim().slice(0, 120) }; }
+    if (!a.ok) { ownUntil = Date.now() + QUIET_AFTER; log('Ton: Umschalten ging nicht:', a.err.trim()); return { ok: false, msg: 'Umschalten ging nicht: ' + a.err.trim().slice(0, 120) }; }
     await wait(SWITCH_WAIT);
     // Zurück, notfalls mehrmals: auf dem Ausweichprofil darf es nie hängen bleiben.
     let back = false;
@@ -165,35 +307,42 @@ async function reconnect(why, { auto = false } = {}) {
     }
     if (now && now.ok && now.name !== sinkName) { const d = await pactl(['set-default-sink', sinkName]); log('Ton: Standard-Ausgang zurück auf', sinkName, d.ok ? 'ok' : d.err.trim()); now = await current(); }
     const ok = back && now && now.ok && now.card && now.card.active === prof && now.name === sinkName;
+    ownUntil = quietUntil = Date.now() + QUIET_AFTER;
+    if (track && now && now.card && now.card.name === track.name) track.prof = now.card.active;
     try { await refreshWatched(); if (watched) eldPrev = eldState(watched.card); } catch {}
     remember({ at: Date.now(), why, ok: !!ok });
     log('Ton:', ok ? 'neu verbunden' : 'neu verbinden unvollständig', JSON.stringify({ profile: now && now.card && now.card.active, sink: now && now.name }));
+    setTimeout(async () => { const after = await snapNow().catch(() => null); await writeDiag('tapeo-' + why, before, after); }, AFTER_WAIT);
     return ok ? { ok: true, msg: 'Ton neu verbunden.' } : { ok: false, msg: 'Neu verbinden hat nicht ganz geklappt. Details stehen im Protokoll.' };
-  })().finally(() => { busy = null; });
+  })().finally(() => { busy = null; if (ownUntil === Infinity) ownUntil = Date.now() + QUIET_AFTER; });
   return busy;
 }
 
-// Automatisch: nur mit Schalter, nur über den Monitor, mit Rate-Grenze.
+// Automatisch: nur mit Schalter, nur über den Monitor, mit Rate-Grenze und Rückzug je Grund.
 let enabled = false, onDone = () => {};
-const timers = {}, logged = {};
+const timers = {}, logged = {}, tries = {};
+function soon(k, ms, fn) { clearTimeout(timers[k]); const due = Date.now() + Math.max(0, ms); timers[k] = setTimeout(() => { delete timers[k]; Promise.resolve().then(fn).catch(e => log('Ton:', k, e.message)); }, Math.max(0, ms)); timers[k].due = due; }
+// Wie soon, schiebt aber einen schon geplanten früheren Lauf nicht nach hinten (ständige Ereignisse dürfen nichts aushungern).
+function soonEarly(k, ms, fn) { if (timers[k] && timers[k].due <= Date.now() + ms) return; soon(k, ms, fn); }
 function schedule(why, ms) {
   if (!enabled) return;
-  clearTimeout(timers[why]);
-  timers[why] = setTimeout(async () => {
-    delete timers[why];
+  soon(why, ms, async () => {
     const t = Date.now();
     while (history.length && t - history[0] > 3600e3) history.shift();
     if (busy) return;
     const quiet = (k, ...m) => { if (t - (logged[k] || 0) > 60000) { logged[k] = t; log(...m); } };
     if (history.length && t - history[history.length - 1] < MIN_GAP) return quiet('gap', 'Ton: kein neues Verbinden (' + why + '), eben erst passiert');
     if (history.length >= MAX_HOUR) return quiet('hour', 'Ton: kein neues Verbinden (' + why + '), schon', MAX_HOUR, 'Mal in der letzten Stunde');
+    const tr = tries[why] || (tries[why] = { n: 0, last: 0 });
+    if (t - tr.last > BACKOFF) tr.n = 0;
+    if (why !== 'stall' && tr.n >= TRIES) return quiet('back-' + why, 'Ton: kein neues Verbinden (' + why + '), hat eben', TRIES, 'Mal nicht geholfen');
     const st = await current();
     if (!st.ok || !st.hdmi) return;
-    history.push(t);
+    history.push(t); tr.n++; tr.last = t;
     if (why === 'stall') stallTries++;
     const r = await reconnect(why, { auto: true });
     onDone(r, why);
-  }, ms);
+  });
 }
 
 // ---------- Beobachten ----------
@@ -217,22 +366,35 @@ function pcmStatus(cardNo, dev) {
   } catch { return null; }
 }
 
-let eldTimer = null, stallTimer = null, journal = null, watched = null, eldPrev = null, stallHits = 0, stallTries = 0;
+let eldTimer = null, stallTimer = null, snapTimer = null, journal = null, sub = null, watched = null, eldPrev = null, stallHits = 0, stallTries = 0, hdmiAt = 0;
+function setTrack(st) {
+  const p = st.sink.props;
+  if (!track || track.name !== st.card.name) track = { name: st.card.name, prof: st.card.active };
+  Object.assign(track, { alsa: p['alsa.card'], dev: p['alsa.device'] });
+  if (!sub && !busy) track.prof = st.card.active; // mit Ereignissen ändert nur cardEvent das Profil (sonst ginge ein Umstellen unter)
+  hdmiAt = Date.now();
+}
 async function refreshWatched() {
   const st = await current();
   const p = st.ok && st.sink ? st.sink.props : {};
-  watched = st.ok && st.hdmi ? { card: p['alsa.card'], dev: p['alsa.device'], path: p['api.alsa.path'] || '', name: st.name, desc: st.sink.desc } : null;
+  watched = st.ok && st.hdmi ? { card: p['alsa.card'], dev: p['alsa.device'], path: p['api.alsa.path'] || '', name: st.name, index: st.sink.index, desc: st.sink.desc } : null;
+  if (watched && st.card) setTrack(st);
   info.cur = st.ok && st.sink ? { hdmi: !!st.hdmi, desc: st.sink.desc || st.name } : null;
   return watched;
 }
 function eldTick() {
   if (!watched || watched.card == null) { eldPrev = null; return; }
   const now = eldState(watched.card);
-  if (eldPrev) for (const [k, v] of Object.entries(now)) if (v !== 'off' && eldPrev[k] !== v) { log('Ton: Monitor wieder da (' + k + ': ' + v + ')'); schedule('monitor', MONITOR_DELAY); }
+  if (eldPrev) for (const [k, v] of Object.entries(now)) if (eldPrev[k] !== v) {
+    // Nur festhalten (kein Neuverbinden): Monitor an/aus ist kein Fehler.
+    log('Ton: Monitor ' + (v === 'off' ? 'weg' : 'wieder da') + ' (' + k + (v === 'off' ? '' : ': ' + v) + ')');
+    if (v !== 'off') snapSoon(3000);
+  }
   eldPrev = now;
 }
 async function stallTick() {
-  if (!watched || watched.card == null || watched.dev == null) return;
+  if (!sub) stuckCheck().catch(() => {}); // ohne pactl subscribe: hier mitprüfen
+  if (!watched || watched.card == null || watched.dev == null || busy) return;
   const a = pcmStatus(watched.card, watched.dev); if (!a || a.state !== 'RUNNING' || a.hw == null) { stallHits = 0; return; }
   await wait(400);
   const b = pcmStatus(watched.card, watched.dev); if (!b || b.state !== 'RUNNING' || b.hw == null) { stallHits = 0; return; }
@@ -245,6 +407,25 @@ async function stallTick() {
   }
   else { stallHits = 0; stallTries = 0; }
 }
+// Ein Programm will spielen, kommt aber nicht durch: pulse.corked = false (das Programm hat „Play“ gedrückt), aber pactl
+// zeigt Corked: yes (der PipeWire-Knoten läuft nicht), am Monitor-Ausgang, länger als STUCK_WAIT.
+let stuckSince = {};
+async function stuckCheck() {
+  if (!enabled || !watched || watched.index == null || busy) return;
+  const r = await pactl(['list', 'sink-inputs']); if (!r.ok) return;
+  const bad = parseInputs(r.out).filter(x => String(x.f.Sink) === String(watched.index) && x.f.Corked === 'yes' && x.props['pulse.corked'] === 'false');
+  const t = Date.now(), next = {};
+  for (const x of bad) next[x.index] = stuckSince[x.index] || t;
+  stuckSince = next;
+  if (!bad.length) return;
+  const long = bad.filter(x => t - next[x.index] >= STUCK_WAIT - 150);
+  if (long.length) {
+    log('Ton: ' + long.map(x => (x.props['application.name'] || '?') + ' (#' + x.index + ')').join(', ') + ' will spielen, kommt aber nicht durch');
+    stuckSince = {};
+    snapSoon(0);
+    schedule('stuck', 100);
+  } else soonEarly('stuckCheck', STUCK_WAIT - Math.min(...bad.map(x => t - next[x.index])), stuckCheck);
+}
 // Journal von WirePlumber und PipeWire mitlesen.
 const JOURNAL_HIT = [/links? failed to activate/i];
 function journalLine(line) {
@@ -252,7 +433,12 @@ function journalLine(line) {
   let hit = JOURNAL_HIT.some(r => r.test(line));
   // ALSA-Fehler genau dieses Ausgangs (z. B. „spa.alsa: hdmi:0p: snd_pcm_start: …“)
   if (!hit && watched.path && line.includes('spa.alsa: ' + watched.path) && /snd_pcm_(start|avail|writei|recover|prepare)/.test(line)) hit = true;
-  if (hit) { log('Ton: Hinweis im Journal:', line.slice(0, 160)); schedule('journal', 1500); }
+  if (!hit) return;
+  // Während und kurz nach einem Profilwechsel (tapeo oder von Hand) sind solche Meldungen dessen Folge, kein Fehler.
+  if (busy || Date.now() < Math.max(quietUntil, ownUntil)) { log('Ton: Hinweis im Journal kurz nach einem Profilwechsel, kein Fehler:', line.slice(0, 120)); return; }
+  log('Ton: Hinweis im Journal:', line.slice(0, 160));
+  snapSoon(0);
+  schedule('journal', 1500);
 }
 function startJournal() {
   if (journal || process.env.TAPEO_NO_JOURNAL) return;
@@ -265,50 +451,105 @@ function startJournal() {
   p.on('error', () => {});
   p.on('exit', () => { if (journal === p) { journal = null; if (enabled) setTimeout(startJournal, 30000); } });
 }
+// Ereignisse von PipeWire-Pulse (pactl subscribe): Ströme, Ausgänge, Karten, Standard-Ausgang
+let flip = null;
+function subLine(line) {
+  const m = line.match(/^Event '(\w+)' on ([\w-]+) #(-?\d+)/); if (!m) return;
+  const [, ev, what] = m;
+  if (what === 'sink-input') { if (watched) { soonEarly('stuckCheck', 1200, stuckCheck); snapSoon(); } return; }
+  if (what === 'card' && ev === 'change') soonEarly('card', 300, cardEventQ);
+  if (what === 'sink' || what === 'server' || what === 'card') soonEarly('watch', 800, () => refreshWatched().then(w => { if (w) snapSoon(); }));
+}
+// Profil der Monitor-Karte geändert? Nicht von tapeo und innerhalb FLIP_WINDOW zurück = jemand hat selbst neu verbunden.
+async function cardEvent() {
+  if (!track || !enabled) return;
+  const r = await pactl(['list', 'cards']); if (!r.ok) return;
+  const c = parseCards(r.out).find(x => x.name === track.name); if (!c || !c.active) return;
+  const t = Date.now(), p = c.active;
+  if (flip && t - flip.at > FLIP_WINDOW) flip = null;
+  if (p === track.prof) return;
+  const prev = track.prof; track.prof = p;
+  quietUntil = t + QUIET_AFTER;
+  if (busy || t < ownUntil) return;
+  if (t - hdmiAt > FLIP_WINDOW && !flip) return; // Ton lief da gar nicht über den Monitor
+  log('Ton: Profil von außen umgestellt:', prev, '→', p);
+  if (!flip) { flip = { from: prev, at: t, before: lastSnap }; return; }
+  if (p !== flip.from) return;
+  const f = flip; flip = null;
+  log('Ton: von Hand neu verbunden (' + f.from + ' hin und zurück, ' + Math.round((t - f.at) / 1000) + ' s)');
+  remember({ at: t, why: 'user', ok: true });
+  onDone({ ok: true, user: true }, 'user');
+  setTimeout(async () => {
+    const after = await snapNow().catch(() => null);
+    await writeDiag('user', f.before, after, f.from + ' → … → ' + f.from + ' in ' + Math.round((t - f.at) / 1000) + ' s');
+    onDone({ ok: true, user: true, diag: true }, 'user');
+  }, AFTER_WAIT);
+}
+let cardQ = Promise.resolve();
+const cardEventQ = () => (cardQ = cardQ.then(cardEvent, cardEvent).catch(e => log('Ton: Karte', e.message)));
+function startSub() {
+  if (sub || !hasPactl()) return;
+  let p;
+  try { p = spawn('pactl', ['subscribe'], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...childEnv(), LC_ALL: 'C', LANG: 'C' } }); }
+  catch (e) { log('Ton: pactl subscribe ging nicht', e.message); return; }
+  sub = p;
+  let buf = '';
+  p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { subLine(buf.slice(0, i)); buf = buf.slice(i + 1); } });
+  p.on('error', () => {});
+  p.on('exit', () => { if (sub === p) { sub = null; if (enabled) setTimeout(startSub, 30000); } });
+}
 
 const info = { cur: null };
 // Schalter an/aus. env: Umgebung für Kindprozesse (ohne AppImage-Spuren); done(result, why) nach jeder Reparatur.
-async function start({ env, done, login, base: b } = {}) {
+async function start({ env, done, base: b } = {}) {
   init({ env, base: b });
   if (done) onDone = done;
   enabled = true;
   await refreshWatched();
   eldPrev = watched ? eldState(watched.card) : null;
   let n = 0;
-  // Ausgang alle paar Durchgänge neu bestimmen (jemand stellt um), die ELD-Dateien bei jedem.
-  clearInterval(eldTimer); eldTimer = setInterval(async () => { if (++n % 5 === 0 && !busy) await refreshWatched().catch(() => {}); eldTick(); }, ELD_EVERY);
+  // Ausgang nachsehen: nach Ereignissen (pactl subscribe), sonst alle WATCH_EVERY; ohne Ereignisse alle 5 Durchgänge.
+  clearInterval(eldTimer); eldTimer = setInterval(async () => { n++; if (!busy && (sub ? n * ELD_EVERY % WATCH_EVERY < ELD_EVERY : n % 5 === 0)) await refreshWatched().catch(() => {}); eldTick(); }, ELD_EVERY);
   clearInterval(stallTimer); stallTimer = setInterval(() => { stallTick().catch(() => {}); }, STALL_EVERY);
+  clearInterval(snapTimer); snapTimer = setInterval(() => { if (watched && Date.now() - snapAt >= SNAP_EVERY - 50) takeSnap(); }, Math.min(SNAP_EVERY, 60000));
   startJournal();
-  if (login) schedule('login', LOGIN_DELAY);
+  startSub();
+  if (watched) snapSoon(2000);
   log('Ton: beobachte', watched ? watched.desc + ' (Karte ' + watched.card + ', Gerät ' + watched.dev + ')' : 'nichts (Ton läuft nicht über den Monitor)');
 }
 function stop() {
   enabled = false;
-  clearInterval(eldTimer); clearInterval(stallTimer); eldTimer = stallTimer = null;
+  clearInterval(eldTimer); clearInterval(stallTimer); clearInterval(snapTimer); eldTimer = stallTimer = snapTimer = null;
   for (const k of Object.keys(timers)) { clearTimeout(timers[k]); delete timers[k]; }
-  if (journal) { const p = journal; journal = null; try { p.kill(); } catch {} }
+  for (const k of ['journal', 'sub']) { const p = k === 'journal' ? journal : sub; if (k === 'journal') journal = null; else sub = null; if (p) { try { p.kill(); } catch {} } }
+  flip = null; stuckSince = {};
 }
-const resumed = () => schedule('resume', RESUME_DELAY);
+// Nach dem Standby nur hinsehen (kein Neuverbinden): Ausgang neu bestimmen und einen frischen Stand merken.
+const resumed = () => { if (enabled) soon('resume', 5000, () => refreshWatched().then(w => { if (w) snapSoon(0); })); };
 // Für die Anzeige im Launcher: aktuellen Ausgang nachsehen (höchstens alle 5 s).
 let peekAt = 0;
 async function peek() { if (Date.now() - peekAt < 5000 || busy) return; peekAt = Date.now(); try { await refreshWatched(); } catch {} }
 
-const WHY = { resume: 'nach dem Standby', login: 'nach dem Anmelden', monitor: 'als der Monitor wieder anging', journal: 'weil PipeWire den Ausgang nicht erreichte', stall: 'weil die Soundkarte stehen blieb', manual: 'von Hand' };
+const WHY = { journal: 'weil PipeWire ein Programm nicht verbinden konnte', stuck: 'weil ein Programm nicht durchkam', stall: 'weil die Soundkarte stand', manual: 'von Hand',
+  resume: 'nach dem Standby', login: 'nach dem Anmelden', monitor: 'als der Monitor wieder anging' }; // die letzten drei: ältere Fassungen
 function view() {
   const can = hasPactl();
   let how = '';
   if (!can) how = 'Dafür fehlt das Programm pactl (Paket pulseaudio-utils bzw. libpulse).';
   else if (info.cur && !info.cur.hdmi) how = `Gerade läuft der Ton über „${info.cur.desc}“. tapeo greift nur ein, wenn der Ton über den Monitor läuft.`;
   else if (info.cur) how = `Ausgang: ${info.cur.desc}`;
-  const e = log200[log200.length - 1], l = e ? { at: e.at, ok: e.ok, why: WHY[e.why] || e.why } : null;
-  // Statistik: wie oft insgesamt, je Grund (häufigster zuerst), seit wann
+  const own = log200.filter(x => x.why !== 'user'), mine = log200.filter(x => x.why === 'user');
+  const e = own[own.length - 1], l = e ? { at: e.at, ok: e.ok, why: WHY[e.why] || e.why } : null;
+  // Statistik: wie oft tapeo neu verbunden hat, je Grund (häufigster zuerst), seit wann; getrennt: wie oft von Hand
   let stats = null;
-  if (log200.length) {
-    const by = {}; for (const x of log200) by[x.why] = (by[x.why] || 0) + 1;
-    stats = { n: log200.length, since: log200[0].at, fails: log200.filter(x => !x.ok).length,
+  if (own.length) {
+    const by = {}; for (const x of own) by[x.why] = (by[x.why] || 0) + 1;
+    stats = { n: own.length, since: own[0].at, fails: own.filter(x => !x.ok).length,
       by: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ why: WHY[k] || k, n })) };
   }
-  return { can, how, last: l, stats };
+  const user = mine.length ? { n: mine.length, last: mine[mine.length - 1].at } : null;
+  return { can, how, last: l, stats, user, diag: diagCount() };
 }
+const openDiag = () => { const d = diagDir(); if (d) try { fs.mkdirSync(d, { recursive: true }); } catch {} return d; };
 
-module.exports = { init, start, stop, resumed, reconnect, current, view, peek, parseSinks, parseCards, altProfile, isHdmi, eldState, pcmStatus };
+module.exports = { init, start, stop, resumed, reconnect, current, view, peek, openDiag, snapNow, summarize, parseSinks, parseCards, parseInputs, altProfile, isHdmi, eldState, pcmStatus };

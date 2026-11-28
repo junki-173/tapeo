@@ -579,6 +579,7 @@ async function runLauncher() {
   // Ton über den Monitor (sound.js): Knopf „Jetzt neu verbinden“ und Infobereich
   const soundFix = async () => { const r = await sound.reconnect('manual'); send(); return r; };
   ipcMain.handle('sound-fix', soundFix);
+  ipcMain.handle('sound-diag', async () => { const d = sound.openDiag(); if (!d) return { ok: false, msg: 'Noch keine Aufzeichnungen.' }; const e = await shell.openPath(d); return e ? { ok: false, msg: e } : { ok: true }; });
   ipcMain.handle('open', (_e, id) => { if (APPS.some(a => a.id === id)) startApp(id); });
   ipcMain.handle('login', () => {
     if (loginWin && !loginWin.isDestroyed()) return loginWin.focus();
@@ -713,7 +714,7 @@ async function runLauncher() {
     if (what === 'sound') {
       cfg.sound = !!on; save();
       if (!on) { sound.stop(); send(); return { ok: true, msg: 'Aus. tapeo schaltet am Ton nichts mehr um.' }; }
-      await startSound(false); send();
+      await startSound(); send();
       const v = sound.view();
       if (!v.can) { cfg.sound = false; save(); sound.stop(); send(); return { ok: false, msg: v.how }; }
       return { ok: true, msg: v.how && /nur ein/.test(v.how) ? 'Läuft. ' + v.how : 'Läuft. Bleibt der Ton über den Monitor stumm, verbindet tapeo ihn neu.' };
@@ -816,15 +817,16 @@ async function runLauncher() {
   try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); try { const fi = require('./fileicons').active(); if (fi.length) fileIcons(fi); } catch {} }, 800); }); } catch {}
   setTray();
   if (cfg.clip) comfort.startClip().catch(e => log('Zwischenablage:', e.message));
-  // Ton über den Monitor: beobachten, nach Standby und nach dem Anmelden (Autostart) einmal neu verbinden.
+  // Ton über den Monitor: beobachten und nur bei erkannten Fehlern neu verbinden (sound.js); selbst Umstellen wird aufgezeichnet.
   let soundTold = 0;
   sound.init({ base: BASE, env: updater.cleanEnv });
-  const startSound = login => sound.start({ env: updater.cleanEnv, base: BASE, login, done: (r, why) => {
+  const startSound = () => sound.start({ env: updater.cleanEnv, base: BASE, done: (r, why) => {
     send();
+    if (r.user) return; // von Hand umgestellt: nur die Karte im Launcher auffrischen
     // Ging es automatisch schief, einmal je Stunde Bescheid geben (sonst still, wie unter Windows).
     if (!r.ok && !r.skip && Date.now() - soundTold > 3600e3 && Notification.isSupported()) { soundTold = Date.now(); new Notification({ title: 'Ton ließ sich nicht neu verbinden', body: r.msg, icon: iconOf('tapeo') }).show(); }
   } }).catch(e => log('Ton:', e.message));
-  if (cfg.sound) startSound(process.argv.includes('--hidden'));
+  if (cfg.sound) startSound();
   try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); }); } catch {}
   if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) startEmoji(); }
   app.on('second-instance', showWin);

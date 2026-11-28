@@ -60,14 +60,15 @@
       </div>
       <div class="feat" id="fSound">
         <span class="fico fc-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg></span>
-        <span class="ftx"><b>Ton über den Monitor</b><span>Nach dem Standby wieder da, ohne Umschalten von Hand.</span></span>
+        <span class="ftx"><b>Ton über den Monitor</b><span>Bleibt er stumm, verbindet tapeo den Ausgang neu.</span></span>
         <input type="checkbox" id="sound" class="sw" aria-label="Ton über den Monitor">
         <div class="fmore">
-          <p>Hängen die Lautsprecher am Monitor (HDMI oder DisplayPort), bleibt der Ton unter Linux manchmal stumm, obwohl alles verbunden aussieht. Bisher half nur, das Profil von Hand auf ein anderes und zurück zu stellen. Das macht tapeo jetzt selbst: nach dem Standby, wenn der Monitor wieder angeht und wenn PipeWire meldet, dass der Ausgang nicht erreichbar ist. Das dauert unter einer Sekunde.</p>
-          <p>tapeo greift nur ein, wenn der Ton gerade über den Monitor läuft. Kopfhörer und andere Ausgänge bleiben unberührt.</p>
+          <p>Hängen die Lautsprecher am Monitor (HDMI oder DisplayPort), bleibt der Ton unter Linux manchmal stumm. tapeo stellt dann das Profil kurz um und zurück, wie du es sonst von Hand machst. Aber nur, wenn es einen Fehler sieht, und nur, wenn der Ton über den Monitor läuft.</p>
+          <p>Stellst du doch selbst um, hält tapeo fest, wie es vorher und nachher aussah. So wird die Erkennung besser.</p>
           <p class="fhow" id="soundHow"></p>
           <span class="frow"><button id="soundFix" class="small">Jetzt neu verbinden</button><span class="mut" id="soundLast"></span></span>
           <p class="fhow" id="soundStats"></p>
+          <span class="frow" id="soundDiagRow" hidden><button id="soundDiag" class="small">Aufzeichnungen öffnen</button><span class="mut" id="soundDiagN"></span></span>
         </div>
       </div>
       <div class="feat" id="fDesk" hidden>
