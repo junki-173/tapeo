@@ -1,44 +1,81 @@
 # Tapeo
 
-Unofficial desktop client for Microsoft 365 web apps on Linux. Not affiliated with Microsoft.
+**The Windows feel for your Linux desktop.** Tapeo runs Word, Excel, PowerPoint, Outlook, OneNote, OneDrive and
+Teams (the Microsoft 365 web apps) as real desktop apps on Linux – each with its own window, icon and taskbar
+entry, signed in once for all of them. It also brings the small things people miss when they switch from
+Windows, and the image editor [tapaint](https://tapaint.app).
 
-Prototyp. Jede App (Word, Excel, PowerPoint, Outlook, OneNote, OneDrive, Teams, tapaint) läuft als eigenes
-Fenster mit eigenem Symbol; angemeldet wird einmal für alle.
+Tapeo is unofficial and **not affiliated with Microsoft**. It ships no Microsoft code or logos; the apps are
+Microsoft's own web apps, used with your own Microsoft account.
 
-## Starten
+Download: **[tapaint.app/download](https://tapaint.app/download)** (AppImage, .deb, .rpm, .pacman) ·
+FAQ: [tapaint.app/faq](https://tapaint.app/faq)
 
-    npm install
-    npm start
+## Features
 
-Beim ersten Start legt Tapeo die Starter unter `~/.local/share/applications` an (abschaltbar im Launcher).
+- **Office apps as desktop apps** – one process, window and icon per app, one shared sign-in
+  (private and work/school accounts).
+- **Office files by double-click** – `.docx`, `.xlsx`, `.pptx` from your file manager open in Word, Excel or
+  PowerPoint, and your changes are saved back to the same local file. This works through a temporary working copy
+  in your OneDrive folder `Tapeo`, which tapeo removes again after closing
+  ([how it works](https://tapaint.app/faq#onedrive)).
+- **The way you are used to** – small helpers for people coming from Windows, each with an on/off switch that
+  undoes everything:
+  - one clipboard (selecting no longer overwrites what you copied)
+  - emoji with `Meta + .` that are inserted right away
+  - snipping with `Meta + Shift + S`
+  - sound through the monitor (HDMI/DisplayPort) is reconnected when it goes silent
+  - the desktop folder called `Desktop`
+- **Updates** for itself and for tapaint, from the launcher.
+- **Languages:** English, Deutsch, Français, Español, 中文, 日本語, Русский (follows the system, can be changed in
+  the settings).
 
-## Aufbau
+Works on KDE Plasma, GNOME and other desktops, X11 and Wayland. Some helpers depend on what your desktop allows;
+the launcher says so on each card.
 
-- `src/main.js`: Launcher (`tapeo`) und App-Betrieb (`tapeo --tapeo-app=<id>`), je App ein eigener Prozess mit Kennung `tapeo-<id>`
-- `src/cookies.js`: gemeinsame Anmeldung über `~/.config/tapeo/session.bin`
-- `src/integrate.js`: Starter und Symbole
-- `src/desktop.js`: was die Oberfläche kann (Infobereich, Wayland, GNOME/KDE), `src/comfort.js`: Bereich „Wie gewohnt“ (eine Zwischenablage)
-- Emoji wie Win + . (`tapeo --emoji`): `src/emoji/` (Fenster, Daten aus Emojibase), `src/inject.js` (einfügen: xdotool, wtype, sonst Desktop-Portal „Fernsteuerung“ mit Strg+V), `src/dbus.js` (kleiner D-Bus-Client ohne Pakete), `src/emojikey.js` (Meta + .: KDE über eigenen Starter `org.kde.plasma.emojier.desktop`, GNOME über gsettings). Tests `test/emoji.mjs`, `test/portal.js`
-- `src/updater.js`: Bereich „Programme und Updates“. Quelle `https://tapaint.app/download/info?app=tapeo` bzw. `/download/info` (tapaint), wie der Download-Knopf. tapeo ersetzt sein eigenes AppImage (`$APPIMAGE`): Download neben die Datei (`.…part`), Größe und SHA-256 prüfen, `chmod 755`, `rename`; gilt ab dem nächsten Start („Neu starten“). tapaint installiert tapeo nach `~/Applications/tapaint-x86_64.AppImage` (`~/.config/tapeo/installed.json`), dann öffnen Kachel, Infobereich und Starter `tapeo-tapaint` das Programm statt der Webseite. Suche 15 s nach dem Start und alle 6 h, „Updates automatisch installieren“ (`cfg.autoUpdate`, Standard an). Test `test/update.mjs` (nachgestellter Server, `TAPEO_UPDATE_BASE`, `TAPEO_TEST_INSTALL`)
-- Lokale Office-Dateien per Doppelklick: `src/onedrive.js` (Anmeldung OAuth/PKCE als öffentlicher Client, Hochladen nach OneDrive `/Tapeo/<Kennung>/<Name>`, alle 4 s Stand holen, Konflikt → „<Name> (aus Word)“ daneben, beim Schließen Fenster nur verstecken, bis Office nichts mehr per beforeunload aufhält (`guardClose` in main.js, höchstens 90 s), danach nachfragen, bis sich die Datei 10 s nicht mehr ändert, Arbeitskopie bleibt noch mindestens 15 min für späte Fassungen und wird erst gelöscht, wenn sie 10 min unverändert und nicht gesperrt (423/409) ist; dieselbe Datei wieder öffnen macht mit derselben Arbeitskopie weiter (`Session.resume`: späte Fassung holen, kein Löschen, kein neues Hochladen; nur wenn die Datei auf der Platte inzwischen geändert wurde, ersetzt sie die Kopie); Hinweis „Wird im Hintergrund gespeichert“ (`src/closeinfo.js`, `src/consent/closing.html`) nur, wenn ein Office-Fenster per Kreuz zugeht, während Office das Schließen aufhält (ungespeicherte Änderungen, `will-prevent-unload` in `guardClose`; nicht beim Öffnen, nicht beim Herunterfahren), eigenes Fenster, höchstens einmal je Start, bis „Nicht wieder erinnern“ (`close-info-off`), Test `test/closeinfo.js`; Merkliste `<BASE>/onedrive-open/<Kennung>.json` mit Prozess, `settle`/`settleAll` holen nach Absturz, Ausschalten oder spätem Speichern nach (Launcher alle 5 min, App beim Start, vor jedem erneuten Hochladen derselben Datei); SIGTERM/app.quit kürzt das Warten ab (Test `test/onedrive-close.mjs`); alte Formate .doc/.xls/.ppt: Office legt beim Bearbeiten eine neue Datei an, die kommt daneben). Starter `tapeo-word/excel/powerpoint` tragen `MimeType` und `%F`, Dateien kommen als Argument an die App. Standard-Programm über `src/mimedefault.js` (eigene Bearbeitung von `~/.config/mimeapps.list`, alter Standard in `mime-prev.json`, Aus stellt ihn wieder her). Anwendungs-ID: `CLIENT_ID` in onedrive.js, sonst im Launcher eingetragen (`config.json` `msClientId`), Test-Variable `TAPEO_MS_CLIENT_ID`. Token in `onedrive.bin`. Tests `test/onedrive.mjs` (nachgestellte Anmeldung und Graph), `test/mime.js`
-- `src/clip.js`: Zwischenablage ohne Fokus (KDE: Klipper über D-Bus, sonst wl-paste/wl-copy, sonst Electron). Unter Wayland sieht ein Programm im Hintergrund die Zwischenablage sonst nicht. Emoji mit der Plasma-Auswahl (`src/emojihost.js`): tapeo beobachtet nach „Begin“ die Zwischenablage, schließt bei einem neuen Emoji die Auswahl (`pkill -x plasma-emojier`, sie bleibt nach dem Klick sonst offen) und fügt ein. Test `test/emojihost.js`
-- Emoji (Meta + .) unter KDE seit 25.11.2026: eigenes Fenster im laufenden tapeo (`src/emojiwin.js`, vorbereitet und versteckt), `emoji.sh` ruft per D-Bus `Show` (läuft tapeo nicht: `tapeo --emoji`). Nach vorn holt es ein kurzes KWin-Skript (`src/kwin.js`, wie kdotool). Einfügen über eine dauerhafte Fernsteuerungs-Sitzung (`inject.keeper`). KDEs Meldung „Fernsteuerung gestartet“ (Ereignis `remotedesktopstarted` von xdg-desktop-portal-kde) schaltet `src/kdenotify.js` nur für tapeos eigene Sitzung stumm: vor dem Start `[Event/remotedesktopstarted] Action=None` in `~/.config/xdg-desktop-portal-kde.notifyrc`, D-Bus-Signal `/Config org.kde.knotification reparseConfiguration` (wie die Systemeinstellungen), 6 s nach dem Start alter Stand zurück; Merkzettel `notify-mute.json`, nach Absturz stellt der nächste Start zurück; schon selbst abgeschaltet → nichts anfassen. Test `test/kdenotify.js` (nachgestelltes Portal). Daten aus Emojibase, alle Fassungen (`node tools/emoji-data.mjs <emojibase-data>`, Feld `source` = Emojibase-Fassung); der Workflow `.github/workflows/emoji-data.yml` vergleicht jeden Montag mit der neuesten Fassung, erzeugt neu, checkt ein und startet den tapeo-Build. Emoji, die die Schrift des Systems nicht zeichnet, blendet das Fenster aus (Farbprüfung im Canvas) und zeigt sie, sobald die Schrift nachzieht. Test `test/emojiwin.mjs`
-- Taskleisten-Symbole: Apps starten über `systemd-run --user --scope --unit=app-tapeo\x2d<id>-….scope` (XDG-Schema), damit Plasma/GNOME das Fenster dem Starter `tapeo-<id>.desktop` zuordnen; sonst lief jede App in der Einheit des Launchers
-- Office-Dateien mit Office-Symbol (`src/fileicons.js`): `~/.local/share/mime/packages/tapeo-office.xml` plus SVG-Symbole (Blatt mit Programm-Symbol) unter `hicolor/scalable/mimetypes`, Einstellungen → Symbole; beim ersten Einschalten der Office-Karte alle drei an. Test `test/fileicons.js`
-- Erklärfenster vor der ersten Microsoft-Zustimmung: `src/consent/` (HTML, Preload `tapeoConsent`), geladen in `Tokens.login`, solange `<BASE>/onedrive-intro` fehlt; „Weiter zu Microsoft“ lädt die Anmeldeseite im selben Fenster. In Tests aus (`TAPEO_TEST_MSLOGIN`), mit `TAPEO_TEST_INTRO` an. Doku für Nutzer: tapaint.app/tapeo/faq
-- Speichern aus Office („Kopie herunterladen“): Dialog „Speichern unter“, vorgeschlagen der Ordner der geöffneten lokalen Datei, sonst der zuletzt gewählte
-- `src/apps.js`: Kacheln; eigene Web-Apps in `~/.config/tapeo/apps.json` (`[{"id":"…","name":"…","url":"https://…"}]`)
-- `tools/make-icons.mjs`: Symbole neu erzeugen (`npm run icons`, braucht `rsvg-convert`)
-- `test/smoke.mjs`: Test ohne Microsoft-Konto (`xvfb-run -a npm test`)
+## Build and run
 
-- Bildschirmausschnitt mit Meta + Umschalt + S (`src/snip.js`, Schalter „Ausschnitt“ unter „Wie gewohnt“): KDE eigener kglobalaccel-Befehl `spectacle -rbc` (nimmt das Kürzel einem bisherigen Besitzer, Merkzettel `snip-kde.json`, Aus gibt es zurück), GNOME `<Super><Shift>s` zusätzlich auf `show-screenshot-ui`, sonst nur der Befehl zum selbst Belegen. Test `test/snip.js`
-- Kontokarte mit Kontoart, Abo und OneDrive-Speicher (`src/drive.js`): `/me/drive` und bei Firmen-/Schulkonten `/me/licenseDetails`, nur mit vorhandener OneDrive-Zustimmung, nie interaktiv, höchstens stündlich (`drive.json`). Test `test/drive.js`
-- Update-Abfrage schickt `x-tapeo: <version> <art>` mit; tapaint.app zählt daraus anonym laufende Installationen je Tag (Datenschutz 2a)
+Requires Node.js 22.
 
-## Offen
+```sh
+npm install
+npm start           # run from source
+npm test            # tests (Linux, needs xvfb-run and dbus-run-session: NO_SANDBOX=1 xvfb-run -a npm test)
+npm run dist        # AppImage in dist/
+npm run dist:pkg    # .deb, .rpm, .pacman in dist/
+```
 
-- Mit echtem Microsoft-Konto prüfen: Anmeldung, Anzeige „Angemeldet“, alle Kacheln
-- Symbole in der Taskleiste unter KDE/GNOME (Wayland und X11) prüfen
-- Lokale Dateien: mit echtem Konto prüfen (webUrl privater Konten, Zustimmung, Umwandlung alter Formate); Firmenkonten brauchen oft die Freigabe der IT (nicht verifizierter Herausgeber); „Zuletzt geöffnet“
-- AppImage, Flathub, AUR
-- Ton über den Monitor (`src/sound.js`, Karte „Ton über den Monitor“ unter „Wie gewohnt“, Infobereich „Ton neu verbinden“): bleibt ein HDMI/DP-Ausgang stumm, Profil der Karte auf ein anderes verfügbares Ausgabeprofil (lieber HDMI, sonst off) und zurück, Standard-Ausgang zurück (`pactl`, LC_ALL=C). Automatisch nur bei erkannten Fehlern und nur, wenn der Standard-Ausgang HDMI/DP ist (seit 28.11.2026 nicht mehr blind nach Anmelden, Standby, Monitor an: das zeigte bei jedem Start Plasmas Lautsprecher-Meldung): WirePlumber „links failed to activate“ bzw. ALSA-Fehler genau dieses Ausgangs (journalctl -f; nicht in den 10 s nach einem Profilwechsel), ein Strom mit `pulse.corked = false`, dessen Knoten nicht läuft (pactl „Corked: yes“), länger als 5 s (geprüft nach Ereignissen von `pactl subscribe`), Karte RUNNING ohne hw_ptr-Bewegung. Je Grund höchstens 2× in 10 min, insgesamt höchstens alle 30 s, 6× je Stunde. Profil von Hand hin und zurück (Ereignisse der Karte, nicht von tapeo, innerhalb 3 min) zählt als „selbst umgestellt“. Bei jedem Neuverbinden und jedem Umstellen von Hand eine Aufzeichnung in `<BASE>/sound-diag/` (höchstens 12): Kurzfassung vorher/nachher, Unterschiede, Journal, Rohdaten (pactl, wpctl, pw-dump, ELD, PCM, DRM); „vorher“ ist die letzte Momentaufnahme (nach Änderungen an Strömen frühestens alle 30 s, sonst alle 5 min, nur bei Ton über den Monitor). Verlauf (Zeit, Grund, Ergebnis, höchstens 200) in `<BASE>/sound.json`, auf der Karte „Zuletzt …“, „Bisher N× neu verbunden: …“, „Selbst umgestellt: N×“ und Knopf „Aufzeichnungen öffnen“. Test `test/sound.js` (nachgestelltes pactl mit subscribe im Format von Sebs Snapshot)
+## Project layout
+
+- `src/main.js` – launcher (`tapeo`) and app mode (`tapeo --tapeo-app=<id>`), one process per app
+- `src/launcher/` – the launcher window, `src/emoji/` – the emoji window, `src/consent/` – explanation pages
+- `src/onedrive.js` – Office files by double-click (OAuth with PKCE, Microsoft Graph, working copy in OneDrive)
+- `src/comfort.js`, `src/emojikey.js`, `src/snip.js`, `src/sound.js`, `src/deskdir.js` – the helpers
+- `src/updater.js` – updates; `src/i18n.js` and `src/i18n/` – translations
+- `docs/ARCHITECTURE.de.md` – detailed notes on how everything works (German)
+- `packaging/` – distribution packages and AUR template
+
+Code comments and the source strings of the user interface are in German; the other languages live in
+`src/i18n/<code>.json`.
+
+## Translations
+
+Each language is one JSON file in `src/i18n/` that maps the German source text to the translation. Placeholders
+like `{0}` must stay. `node tools/i18n-check.mjs -v` lists missing or broken entries. Emoji names come from
+[Emojibase](https://emojibase.dev) (`tools/emoji-data.mjs`). To add a language, add it to `LANGS` in
+`src/i18n.js`, create its JSON file and run the check.
+
+## Contributing
+
+Issues and pull requests are welcome. By contributing you agree that your contribution is licensed under the
+MIT license of this project. Please run `npm test` before opening a pull request.
+
+## Privacy
+
+Tapeo talks to Microsoft directly from your computer. The only other server it contacts is tapaint.app, to check
+for updates (it sends the version and the kind of installation, nothing else) and to fetch tapaint.
+
+## License
+
+[MIT](LICENSE) © Sebastian Jung. Emoji data: Emojibase (MIT). Microsoft, Word, Excel, PowerPoint, Outlook,
+OneNote, OneDrive and Teams are trademarks of the Microsoft group of companies.

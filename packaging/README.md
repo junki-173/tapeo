@@ -1,6 +1,6 @@
 # tapeo auf allen Distributionen
 
-Stand 26.11.2026. Jeder Push, der `tapeo/` ändert, baut und veröffentlicht auf tapaint.app/tapeo:
+Jeder Push auf `main` baut (Workflow `.github/workflows/build.yml`) und veröffentlicht auf tapaint.app/download:
 
 | Datei | Für | Installieren | Updates |
 |---|---|---|---|
@@ -12,10 +12,10 @@ Stand 26.11.2026. Jeder Push, der `tapeo/` ändert, baut und veröffentlicht auf
 Warum Pakete: das AppImage braucht FUSE 2 (fehlt ab Ubuntu 22.04) und scheitert ab Ubuntu 24.04 an AppArmor
 (gesperrte Namensräume). Das .deb bringt das AppArmor-Profil mit. Pakete sind nicht signiert.
 
-## Was noch Seb braucht
+## Noch offen
 
 - **AUR (`tapeo-bin`)**: Konto auf aur.archlinux.org, SSH-Schlüssel hinterlegen, dann einmal
-  `git clone ssh://aur@aur.archlinux.org/tapeo-bin.git`, `sh tapeo/tools/aur.sh tapeo-bin`, commit, push.
+  `git clone ssh://aur@aur.archlinux.org/tapeo-bin.git`, `sh tools/aur.sh tapeo-bin`, commit, push.
   Bei jeder neuen Fassung dasselbe (ließe sich mit dem SSH-Schlüssel als Secret in den Workflow legen).
   Achtung: die Adresse der Quelle ist immer dieselbe, die Prüfsumme gilt also nur bis zum nächsten Build.
 - **Paketquelle (apt/dnf)** für Updates über die Systemaktualisierung: braucht einen GPG-Schlüssel (Secret) und

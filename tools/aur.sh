@@ -1,6 +1,6 @@
 #!/bin/sh
 # Erzeugt PKGBUILD und .SRCINFO für das AUR-Paket tapeo-bin aus dem Stand auf tapaint.app.
-# Aufruf: sh tapeo/tools/aur.sh <zielordner>   (braucht curl; Version und Prüfsumme kommen aus /download/info)
+# Aufruf: sh tools/aur.sh <zielordner>   (braucht curl; Version und Prüfsumme kommen aus /download/info)
 set -eu
 out="${1:-.}"
 here="$(cd "$(dirname "$0")/.." && pwd)"

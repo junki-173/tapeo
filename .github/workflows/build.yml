@@ -1,0 +1,78 @@
+# Test on every push and pull request. On pushes to main of junki-173/tapeo: build the AppImage and the
+# .deb/.rpm/.pacman packages and publish them on https://tapaint.app/download (Cloudflare KV, needs the
+# secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID). Pull requests from forks never see these secrets.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb dbus libglib2.0-bin procps
+          npm ci --no-audit --no-fund
+          NO_SANDBOX=1 xvfb-run -a npm test
+
+  publish:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'junki-173/tapeo'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # 0.2.x: continues after the 0.1.x builds from the old private repository, so the updater keeps counting up.
+      VERSION: 0.2.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build AppImage
+        run: |
+          npm ci --no-audit --no-fund
+          npm version --no-git-tag-version --allow-same-version "$VERSION"
+          npm run dist
+
+      - name: Publish on tapaint.app/download
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: bash tools/kv-upload.sh dist/tapeo-x86_64.AppImage tapeo "$VERSION"
+
+      # Packages for distributions where an AppImage doesn't start out of the box (Ubuntu 22.04+: no FUSE 2,
+      # 24.04+: AppArmor blocks the sandbox). A failure here never holds back the AppImage above.
+      - name: Build packages (.deb, .rpm, .pacman)
+        id: pkg
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq rpm libarchive-tools
+          npm run dist:pkg
+          dpkg-deb -I dist/tapeo-amd64.deb | grep -q 'Package: tapeo'
+          rpm -qp dist/tapeo-x86_64.rpm
+          bsdtar -xOf dist/tapeo-x86_64.pacman .PKGINFO | grep -q '^pkgname = tapeo'
+
+      - name: Publish packages
+        if: env.CLOUDFLARE_API_TOKEN != '' && steps.pkg.outcome == 'success'
+        continue-on-error: true
+        run: |
+          bash tools/kv-upload.sh dist/tapeo-amd64.deb tapeo-deb "$VERSION"
+          bash tools/kv-upload.sh dist/tapeo-x86_64.rpm tapeo-rpm "$VERSION"
+          bash tools/kv-upload.sh dist/tapeo-x86_64.pacman tapeo-pacman "$VERSION"

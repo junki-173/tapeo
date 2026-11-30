@@ -1,0 +1,65 @@
+# Keep the emoji data for tapeo's emoji window up to date.
+# Every week: compare the newest emojibase-data (MIT) with the version in the repository (field "source" in
+# src/emoji/data.json). If it is newer, regenerate the data (all UI languages), commit and rebuild; installed
+# copies then update themselves (hourly check in the updater).
+# New Unicode versions usually arrive in September; Emojibase follows. Emoji the system font cannot draw yet
+# are hidden by the emoji window until the font catches up.
+name: Emoji data
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: emoji-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'junki-173/tapeo'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Compare versions
+        id: v
+        run: |
+          latest=$(npm view emojibase-data version)
+          have=$(node -p "require('./src/emoji/data.json').source || ''")
+          if ! printf '%s' "$latest" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "Unexpected version: $latest"; exit 1; fi
+          echo "Emojibase in repo: ${have:-unknown}, newest: $latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          if [ "$latest" != "$have" ]; then echo "new=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Regenerate data
+        if: steps.v.outputs.new == '1'
+        env:
+          LATEST: ${{ steps.v.outputs.latest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/eb"
+          (cd "$RUNNER_TEMP/eb" && npm pack "emojibase-data@$LATEST" --ignore-scripts --silent && tar xzf emojibase-data-*.tgz)
+          node tools/emoji-data.mjs "$RUNNER_TEMP/eb/package"
+
+      - name: Commit and build
+        if: steps.v.outputs.new == '1'
+        env:
+          LATEST: ${{ steps.v.outputs.latest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- src/emoji/; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/emoji/
+          git commit -m "Emoji data from emojibase-data $LATEST"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          # Pushes with the workflow token do not start other workflows, so start the build explicitly.
+          gh workflow run build.yml --ref main
