@@ -154,7 +154,7 @@ function paintUpd(s) {
   let tx;
   const canUpd = t.canSelf || !!t.pkg;
   if (t.busy === 'install') tx = 'Wird eingespielt … (fragt nach deinem Passwort)';
-  else if (!canUpd) tx = tNew ? `Version ${t.latest} ist da: tapaint.app/tapeo oder über die Paketverwaltung.` : 'Updates kommen über die Paketverwaltung oder von tapaint.app/tapeo.';
+  else if (!canUpd) tx = tNew ? `Version ${t.latest} ist da: tapaint.app/download oder über die Paketverwaltung.` : 'Updates kommen über die Paketverwaltung oder von tapaint.app/download.';
   else if (t.busy === 'download') tx = `Lädt Version ${t.latest || ''} … ${t.pct || 0} %`;
   else if (t.ready) tx = `Version ${t.ready} ist installiert und gilt ab dem nächsten Start.`;
   else if (t.error) tx = t.error;

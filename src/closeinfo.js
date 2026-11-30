@@ -10,7 +10,7 @@ const path = require('node:path');
 const { BrowserWindow, ipcMain, shell } = require('electron');
 const { log } = require('./log');
 
-const MORE = 'https://tapaint.app/tapeo/faq#closing';
+const MORE = 'https://tapaint.app/faq#closing';
 const mark = base => path.join(base, 'close-info-off');
 let shown = false;
 const wanted = base => !fs.existsSync(mark(base)) && (!process.env.TAPEO_TEST_HOME || !!process.env.TAPEO_TEST_CLOSEINFO);

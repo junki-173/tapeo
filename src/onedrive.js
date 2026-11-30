@@ -187,7 +187,7 @@ class Tokens {
         if (win.isDestroyed() || e.sender !== win.webContents) return;
         if (what === 'go') { ipcMain.removeListener('consent', onIntro); try { fs.writeFileSync(seen, ''); } catch {} log('OneDrive: Erklärung gelesen, weiter zu Microsoft'); win.loadURL(url); }
         else if (what === 'cancel') win.close();
-        else if (what === 'more') shell.openExternal('https://tapaint.app/tapeo/faq#onedrive');
+        else if (what === 'more') shell.openExternal('https://tapaint.app/faq#onedrive');
       };
       win.on('closed', () => ipcMain.removeListener('consent', onIntro));
       const catchUrl = (e, u) => {
