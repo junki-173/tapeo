@@ -18,5 +18,6 @@ contextBridge.exposeInMainWorld('tapeo', {
   updInstall: id => ipcRenderer.invoke('upd-install', id),
   updRemove: id => ipcRenderer.invoke('upd-remove', id),
   updRestart: () => ipcRenderer.invoke('upd-restart'),
+  setLang: l => ipcRenderer.invoke('lang', l),
   onState: fn => ipcRenderer.on('state', (_e, s) => fn(s)),
 });

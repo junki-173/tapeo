@@ -5,7 +5,7 @@ body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); col
 header { display:flex; gap:14px; align-items:center; padding:20px 24px 8px; }
 header img { width:56px; height:56px; }
 h1 { margin:0; font-size:22px; } .sub { margin:0; color:var(--mut); font-size:13px; }
-main { padding:8px 24px 16px; display:grid; gap:14px; }
+main { padding:8px 24px 16px; display:grid; grid-template-columns:minmax(0, 1fr); gap:14px; }
 #tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:10px; }
 .tile { display:grid; justify-items:center; gap:6px; padding:14px 6px 10px; background:var(--card); border:1px solid var(--line); border-radius:12px; color:inherit; font:inherit; cursor:pointer; }
 .tile:hover, .tile:focus-visible { border-color:var(--acc); outline:none; }
@@ -127,10 +127,11 @@ button.flink:hover { text-decoration:underline; }
 .qbar { display:block; height:6px; border-radius:3px; background:var(--line); overflow:hidden; width:200px; }
 .qbar i { display:block; height:100%; background:#3b7be0; border-radius:3px; } .qbar.warn i { background:#d0613f; }
 /* Kontokarte: unter einem Trennstrich links Kontoart, rechts OneDrive-Speicher (Seb, 26.11.2026: links zu voll) */
-.accFoot { flex:1 0 100%; display:flex; align-items:center; justify-content:space-between; gap:16px; padding-top:12px; margin-top:-2px; border-top:1px solid var(--line); font-size:13px; }
+.accFoot { flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 16px; padding-top:12px; margin-top:-2px; border-top:1px solid var(--line); font-size:13px; }
 .accFoot[hidden], .accDrive[hidden] { display:none; }
 .accDrive { display:flex; align-items:center; gap:10px; }
 /* Karten „Wie gewohnt“: kein Pfeil, nur das Symbol (Seb, 26.11.2026) */
 .feat .ftx b::after { content:none; display:none; }
 #accKind { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 #accQt { white-space:nowrap; } .accDrive .qbar { width:140px; flex:none; }
+.opt select { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--card, #fff); color:inherit; }

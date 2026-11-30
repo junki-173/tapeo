@@ -7,6 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFile } = require('node:child_process');
 const { TYPES } = require('./onedrive');
+const { t: tr, N } = require('./i18n');
 
 const cfgHome = () => process.env.TAPEO_TEST_XDG_CONFIG || process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
 const listFile = () => path.join(cfgHome(), 'mimeapps.list');
@@ -49,7 +50,7 @@ function on(base) {
   }
   fs.writeFileSync(prevFile(base), JSON.stringify(prev));
   write(dump(secs)); refresh();
-  return { ok: true, msg: 'Word-, Excel- und PowerPoint-Dateien öffnen jetzt per Doppelklick in tapeo.' };
+  return { ok: true, msg: tr('Word-, Excel- und PowerPoint-Dateien öffnen jetzt per Doppelklick in tapeo.') };
 }
 function off(base) {
   const secs = parse(read());
@@ -62,7 +63,7 @@ function off(base) {
   }
   try { fs.unlinkSync(prevFile(base)); } catch {}
   write(dump(secs)); refresh();
-  return { ok: true, msg: 'Aus. Office-Dateien öffnen wieder mit dem Programm von vorher.' };
+  return { ok: true, msg: tr('Aus. Office-Dateien öffnen wieder mit dem Programm von vorher.') };
 }
 // Ist tapeo gerade überall Standard?
 function active() { const def = sec(parse(read()), 'Default Applications'); return [...pairs().keys()].every(m => ours(getKey(def, m))); }

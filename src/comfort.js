@@ -17,6 +17,7 @@ const path = require('node:path');
 const { clipboard } = require('electron');
 const desk = require('./desktop');
 const { log } = require('./log');
+const { t: tr, N } = require('./i18n');
 
 function clipMode() {
   if (process.env.TAPEO_TEST_CLIPMODE) return process.env.TAPEO_TEST_CLIPMODE;
@@ -25,11 +26,11 @@ function clipMode() {
   return desk.has('wl-paste') && desk.has('wl-copy') ? 'wl' : 'need-wl';
 }
 const HOW = {
-  x11: 'Kopiertes gilt überall: auch der Mittelklick fügt es ein, Markieren überschreibt nichts.',
-  wl: 'Kopiertes gilt überall: auch der Mittelklick fügt es ein, Markieren überschreibt nichts.',
-  gnome: 'Unter GNOME schaltet tapeo dafür das Einfügen per Mittelklick ab. Dann gibt es nur noch die eine Zwischenablage.',
-  'need-wl': 'Dafür fehlt auf diesem Rechner das Paket „wl-clipboard“. Nach der Installation geht der Schalter.',
-  none: 'Auf dieser Oberfläche kann tapeo das leider nicht einstellen.',
+  x11: N('Kopiertes gilt überall: auch der Mittelklick fügt es ein, Markieren überschreibt nichts.'),
+  wl: N('Kopiertes gilt überall: auch der Mittelklick fügt es ein, Markieren überschreibt nichts.'),
+  gnome: N('Unter GNOME schaltet tapeo dafür das Einfügen per Mittelklick ab. Dann gibt es nur noch die eine Zwischenablage.'),
+  'need-wl': N('Dafür fehlt auf diesem Rechner das Paket „wl-clipboard“. Nach der Installation geht der Schalter.'),
+  none: N('Auf dieser Oberfläche kann tapeo das leider nicht einstellen.'),
 };
 
 // Klipper (KDE): Einstellung SyncClipboards in klipperrc, Gruppe General; danach per D-Bus neu laden.
@@ -132,10 +133,10 @@ async function clipOff() {
   await klipperBack().catch(e => log('Klipper:', e.message));
   if (was) log('Eine Zwischenablage: aus');
 }
-const KDE_TERM = ' In Terminals wie Konsole kopiert Markieren weiter, wenn dort „Beim Markieren kopieren“ an ist (Profil → Maus).';
+const KDE_TERM = N('In Terminals wie Konsole kopiert Markieren weiter, wenn dort „Beim Markieren kopieren“ an ist (Profil → Maus).');
 const clipInfo = () => {
   const m = cant ? 'none' : clipMode(), can = ['x11', 'wl', 'gnome'].includes(m);
-  return { mode: m, can, how: (HOW[m] || HOW.none) + (can && desk.kde() ? KDE_TERM : '') };
+  return { mode: m, can, how: tr(HOW[m] || HOW.none) + (can && desk.kde() ? ' ' + tr(KDE_TERM) : '') };
 };
 
 module.exports = { startClip, stopClip, clipOff, clipInfo, clipMode, iniGet, iniSet };

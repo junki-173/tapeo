@@ -1,5 +1,32 @@
 const $ = id => document.getElementById(id);
 let S = null;
+// Übersetzung: Texte stehen auf Deutsch im HTML und im Code, das Wörterbuch kommt mit dem Zustand (src/i18n.js).
+let DICT = {}, LANG = 'de', LOCALE = 'de-DE';
+const LOCALES = { en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', zh: 'zh-CN', ja: 'ja-JP', ru: 'ru-RU' };
+const tr = (s, ...a) => { const r = Object.prototype.hasOwnProperty.call(DICT, s) ? DICT[s] : s; return a.length ? r.replace(/\{(\d+)\}/g, (m, i) => (a[i] !== undefined ? String(a[i]) : m)) : r; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// Feste Texte im HTML: Textknoten und einige Attribute, das deutsche Original bleibt gemerkt (Sprachwechsel ohne Neuladen).
+const SRC = new WeakMap(), ATTRS = ['title', 'aria-label', 'placeholder', 'data-tip'];
+function i18nDom(root = document.body) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    if (n.parentElement && n.parentElement.closest('[data-noi18n], script, style')) continue;
+    if (!SRC.has(n)) { if (!n.nodeValue.trim()) continue; SRC.set(n, n.nodeValue); }
+    const o = SRC.get(n), k = o.trim();
+    n.nodeValue = o.replace(k, tr(k));
+  }
+  for (const el of root.querySelectorAll('*')) for (const a of ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const key = 'i18n-' + a; if (!el.dataset[key.replace(/-(\w)/g, (m, c) => c.toUpperCase())]) el.setAttribute('data-' + key, el.getAttribute(a));
+    el.setAttribute(a, tr(el.getAttribute('data-' + key)));
+  }
+}
+function setI18n(s) {
+  if (!s || !s.dict || (s.lang === LANG && s.dict === DICT)) return;
+  const changed = s.lang !== LANG; DICT = s.dict; LANG = s.lang; LOCALE = LOCALES[LANG] || 'en-US';
+  document.documentElement.lang = LANG;
+  if (changed || !i18nDom.done) { i18nDom(); i18nDom.done = true; }
+}
 // Kurze Rückmeldung unten: ✓ läuft, ! mit Einschränkung, ✗ ging nicht.
 let toastT = null;
 function toast(msg, kind = 'ok') {
@@ -15,8 +42,8 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound'].includes(what)) toast(on ? 'Wird eingerichtet …' : 'Wird ausgeschaltet …', 'busy');
-  try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
+  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound'].includes(what)) toast(on ? tr('Wird eingerichtet …') : tr('Wird ausgeschaltet …'), 'busy');
+  try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast(tr('Ging nicht: {0}', e.message), 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
 
@@ -34,10 +61,10 @@ function tileMenu(a, el, x, y) {
     b.addEventListener('click', () => { closePop(); fn(); });
     p.append(b); return b;
   };
-  item('▶', 'Öffnen', () => openApp(a));
-  item('🖥', 'Auf dem Desktop', async () => {
+  item('▶', tr('Öffnen'), () => openApp(a));
+  item('🖥', tr('Auf dem Desktop'), async () => {
     const r = await window.tapeo.desk(a.id, !S.desktop.includes(a.id)); res(r);
-    if (S.gnome && r && r.ok && S.desktop.includes(a.id) === false) toast(r.msg + ' GNOME zeigt Desktop-Symbole nur, wenn es dafür eingerichtet ist.', 'ok');
+    if (S.gnome && r && r.ok && S.desktop.includes(a.id) === false) toast(r.msg + ' ' + tr('GNOME zeigt Desktop-Symbole nur, wenn es dafür eingerichtet ist.'), 'ok');
   }, S.desktop.includes(a.id));
   p.hidden = false;
   const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
@@ -46,14 +73,15 @@ function tileMenu(a, el, x, y) {
   p.style.top = Math.max(8, py + h > innerHeight - 8 ? (y != null ? y - h : r.top - h - 6) : py) + 'px';
   p.querySelector('button').focus();
 }
-function openApp(a) { window.tapeo.open(a.id); toast(a.name + ' startet …'); }
+function openApp(a) { window.tapeo.open(a.id); toast(tr('{0} startet …', a.name)); }
 document.addEventListener('click', e => { if (!$('pop').hidden && !$('pop').contains(e.target) && !e.target.closest('.tile')) closePop(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); if (!$('settings').hidden) showSettings(false); } });
 window.addEventListener('blur', closePop);
 
-const fmtSince = t => { const d = new Date(t); return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }); };
+const fmtSince = t => { const d = new Date(t); return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }); };
 function paint(s) {
   S = s;
+  setI18n(s);
   const tiles = $('tiles');
   tiles.textContent = '';
   for (const a of s.apps) {
@@ -75,15 +103,15 @@ function paint(s) {
   $('accPic').hidden = !(ac && ac.pic); if (ac && ac.pic) $('accPic').src = ac.pic;
   const nm = ac && ac.name;
   $('accInit').textContent = ac && !ac.pic ? (nm ? nm.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() : '✓') : (ac ? '' : '?');
-  $('accName').textContent = s.signedIn ? (nm || 'Angemeldet') : 'Nicht angemeldet';
-  $('accMail').textContent = s.signedIn ? (ac && ac.mail ? ac.mail : 'Alle Apps nutzen diese Anmeldung.') : (s.needLogin ? 'Nach der Anmeldung holt Tapeo die Original-Symbole.' : 'Einmal anmelden, dann gilt es für alle Apps.');
-  $('accSince').textContent = s.signedIn && ac && ac.since ? 'Angemeldet seit ' + fmtSince(ac.since) : '';
+  $('accName').textContent = s.signedIn ? (nm || tr('Angemeldet')) : tr('Nicht angemeldet');
+  $('accMail').textContent = s.signedIn ? (ac && ac.mail ? ac.mail : tr('Alle Apps nutzen diese Anmeldung.')) : (s.needLogin ? tr('Nach der Anmeldung holt Tapeo die Original-Symbole.') : tr('Einmal anmelden, dann gilt es für alle Apps.'));
+  $('accSince').textContent = s.signedIn && ac && ac.since ? tr('Angemeldet seit {0}', fmtSince(ac.since)) : '';
   // Kontoart, Abo und OneDrive-Speicher (drive.js); privat nur vermutet aus der Speichergröße
   const dv = (s.signedIn && ac && ac.drive) || {};
-  $('accKind').textContent = dv.kind ? dv.kind + (dv.plan ? ' · ' + (dv.guess ? 'vermutlich ' : '') + dv.plan : '') : '';
+  $('accKind').textContent = dv.kind ? dv.kind + (dv.plan ? ' · ' + (dv.guess ? tr('vermutlich {0}', dv.plan) : dv.plan) : '') : '';
   $('accDrive').hidden = !dv.total; $('accQ').classList.toggle('warn', !!dv.warn || (dv.pct || 0) >= 90);
   if (dv.total) $('accQ').firstElementChild.style.width = Math.max(1.5, dv.pct) + '%';
-  $('accQt').textContent = dv.total ? 'OneDrive: ' + dv.text : '';
+  $('accQt').textContent = dv.total ? tr('OneDrive: {0}', dv.text) : '';
   $('accFoot').hidden = !dv.kind && !dv.total;
   $('login').hidden = s.signedIn;
   $('account').hidden = !s.signedIn;
@@ -100,25 +128,29 @@ function paint(s) {
   const sd = s.soundInfo || { can: false, how: '' };
   $('sound').checked = !!s.sound; $('sound').disabled = !sd.can && !s.sound; $('soundHow').textContent = sd.how || '';
   $('soundFix').disabled = !sd.can;
-  $('soundLast').textContent = sd.last ? 'Zuletzt ' + (sd.last.ok ? 'neu verbunden' : 'versucht') + ' ' + when(sd.last.at) + ', ' + sd.last.why + '.' : '';
+  $('soundLast').textContent = sd.last ? (sd.last.ok ? tr('Zuletzt neu verbunden {0}, {1}.', when(sd.last.at), sd.last.why) : tr('Zuletzt versucht {0}, {1}.', when(sd.last.at), sd.last.why)) : '';
   // „Bisher 3× neu verbunden: 2× weil ein Programm nicht durchkam, 1× von Hand (seit 27.11.). Selbst umgestellt: 1× (zuletzt heute 22:46).“
   const ss = sd.stats, su = sd.user;
-  $('soundStats').textContent = (ss ? 'Bisher ' + ss.n + '× neu verbunden: ' + ss.by.map(x => x.n + '× ' + x.why).join(', ') + ' (seit ' + new Date(ss.since).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) + ')' + (ss.fails ? ', davon ' + ss.fails + '× nicht ganz geklappt' : '') + '.' : '')
-    + (su ? (ss ? ' ' : '') + 'Selbst umgestellt: ' + su.n + '× (zuletzt ' + when(su.last) + ').' : '');
+  $('soundStats').textContent = (ss ? tr('Bisher {0}× neu verbunden: {1} (seit {2})', ss.n, ss.by.map(x => x.n + '× ' + x.why).join(', '), new Date(ss.since).toLocaleDateString(LOCALE, { day: 'numeric', month: 'numeric' })) + (ss.fails ? tr(', davon {0}× nicht ganz geklappt', ss.fails) : '') + '.' : '')
+    + (su ? (ss ? ' ' : '') + tr('Selbst umgestellt: {0}× (zuletzt {1}).', su.n, when(su.last)) : '');
   $('soundDiagRow').hidden = !sd.diag;
-  $('soundDiagN').textContent = sd.diag ? sd.diag + (sd.diag === 1 ? ' Aufzeichnung' : ' Aufzeichnungen') + ' von vorher und nachher' : '';
+  $('soundDiagN').textContent = sd.diag ? (sd.diag === 1 ? tr('1 Aufzeichnung von vorher und nachher') : tr('{0} Aufzeichnungen von vorher und nachher', sd.diag)) : '';
   const fi = s.fileIcons || [];
   $('fiWord').checked = fi.includes('word'); $('fiExcel').checked = fi.includes('excel'); $('fiPpt').checked = fi.includes('powerpoint');
   const of = s.office || {};
   $('office').checked = !!of.on; $('office').disabled = !of.id;
   $('officeId').hidden = !!of.builtIn;
   if (!of.builtIn && document.activeElement !== $('msId')) $('msId').value = of.id || '';
-  $('officeHow').textContent = !of.id ? 'Einmal die Anwendungs-ID der App-Registrierung „Tapeo“ bei Microsoft eintragen, dann ist alles bereit.'
-    : (of.on ? 'Beim ersten Öffnen fragt Microsoft einmal nach deiner Zustimmung. Während du arbeitest und kurz danach liegt eine Arbeitskopie in OneDrive unter „Tapeo“.' : 'Aus: Office-Dateien öffnen mit dem Programm, das du sonst eingestellt hast.');
+  $('officeHow').textContent = !of.id ? tr('Einmal die Anwendungs-ID der App-Registrierung „Tapeo“ bei Microsoft eintragen, dann ist alles bereit.')
+    : (of.on ? tr('Beim ersten Öffnen fragt Microsoft einmal nach deiner Zustimmung. Während du arbeitest und kurz danach liegt eine Arbeitskopie in OneDrive unter „Tapeo“.') : tr('Aus: Office-Dateien öffnen mit dem Programm, das du sonst eingestellt hast.'));
   const dd = s.deskdir || {};
   $('fDesk').hidden = !dd.show;
-  if (dd.show) for (const n of document.querySelectorAll('#fDesk .dname')) n.textContent = dd.name || 'Schreibtisch';
-  if (dd.show) { $('deskdir').checked = !!dd.on; $('deskdir').disabled = !dd.on && !dd.can; $('deskSub').textContent = dd.on ? `„${dd.name}“ heißt jetzt Desktop.` : `„${dd.name}“ wird zu „Desktop“ wie unter Windows.`; $('deskHow').textContent = dd.on ? 'Alte Pfade führen über eine unsichtbare Verknüpfung weiter dorthin.' : (dd.can ? 'Alte Pfade gehen weiter; ausschalten stellt alles zurück.' : dd.why); }
+  if (dd.show) {
+    const nm = dd.name || 'Schreibtisch';
+    $('deskWhat').innerHTML = '<b>' + esc(tr('Was passiert:')) + '</b> ' + esc(tr('Der Ordner „{0}“ in deinem Persönlichen Ordner wird in „Desktop“ umbenannt, mit allem, was darin liegt. Nichts wird kopiert, verschoben oder gelöscht.', nm));
+    $('deskSafe').innerHTML = '<b>' + esc(tr('Damit nichts kaputtgeht:')) + '</b> ' + esc(tr('Am alten Ort bleibt eine unsichtbare Verknüpfung „{0}“ → „Desktop“. Programme, die noch den alten Pfad kennen, finden so weiter alles. Die Systemeinstellung für den Desktop-Ordner und die Lesezeichen im Dateimanager zieht tapeo mit.', nm));
+  }
+  if (dd.show) { $('deskdir').checked = !!dd.on; $('deskdir').disabled = !dd.on && !dd.can; $('deskSub').textContent = dd.on ? tr('„{0}“ heißt jetzt Desktop.', dd.name) : tr('„{0}“ wird zu „Desktop“ wie unter Windows.', dd.name); $('deskHow').textContent = dd.on ? tr('Alte Pfade führen über eine unsichtbare Verknüpfung weiter dorthin.') : (dd.can ? tr('Alte Pfade gehen weiter; ausschalten stellt alles zurück.') : dd.why); }
   $('auto').checked = s.autostart;
   $('reicons').hidden = !s.original;
   $('welcome').hidden = !s.welcome;
@@ -126,20 +158,33 @@ function paint(s) {
   $('wlogo').src = s.logo;
   $('orig').checked = s.original;
   $('emojiPin').checked = !!s.emojiPin;
-  $('ver').textContent = 'Version ' + s.version;
+  $('ver').textContent = tr('Version {0}', s.version);
+  paintLang(s);
   paintUpd(s);
   $('logo').src = s.logo;
+}
+// Sprachwahl in den Einstellungen: „Wie das System“ oder eine feste Sprache.
+function paintLang(s) {
+  const sel = $('lang'); if (!sel || !s.langs) return;
+  if (sel.dataset.for !== LANG) {
+    sel.textContent = '';
+    const add = (v, label) => { const o = document.createElement('option'); o.value = v; o.textContent = label; sel.append(o); };
+    add('', tr('Wie das System'));
+    for (const [code, name] of s.langs) add(code, name);
+    sel.dataset.for = LANG;
+  }
+  if (document.activeElement !== sel) sel.value = s.langPref || '';
 }
 function showSettings(on) { $('settings').hidden = !on; $('home').hidden = on; closePop(); scrollTo(0, 0); }
 $('gear').addEventListener('click', () => showSettings($('settings').hidden));
 $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
-$('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast('Abgemeldet. Alle Apps sind jetzt abgemeldet.'); });
+$('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast(tr('Abgemeldet. Alle Apps sind jetzt abgemeldet.')); });
 $('account').addEventListener('click', () => window.tapeo.account());
 for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
-$('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast('Symbole werden neu geholt …'); });
+$('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast(tr('Symbole werden neu geholt …')); });
 $('wTapsi').addEventListener('click', () => window.tapeo.welcome(false));
 $('wOrig').addEventListener('click', () => window.tapeo.welcome(true));
 
@@ -153,16 +198,16 @@ function paintUpd(s) {
   const tNew = t.latest && newer(t.latest, t.ready || t.version);
   let tx;
   const canUpd = t.canSelf || !!t.pkg;
-  if (t.busy === 'install') tx = 'Wird eingespielt … (fragt nach deinem Passwort)';
-  else if (!canUpd) tx = tNew ? `Version ${t.latest} ist da: tapaint.app/download oder über die Paketverwaltung.` : 'Updates kommen über die Paketverwaltung oder von tapaint.app/download.';
-  else if (t.busy === 'download') tx = `Lädt Version ${t.latest || ''} … ${t.pct || 0} %`;
-  else if (t.ready) tx = `Version ${t.ready} ist installiert und gilt ab dem nächsten Start.`;
+  if (t.busy === 'install') tx = tr('Wird eingespielt … (fragt nach deinem Passwort)');
+  else if (!canUpd) tx = tNew ? tr('Version {0} ist da: tapaint.app/download oder über die Paketverwaltung.', t.latest) : tr('Updates kommen über die Paketverwaltung oder von tapaint.app/download.');
+  else if (t.busy === 'download') tx = tr('Lädt Version {0} … {1} %', t.latest || '', t.pct || 0);
+  else if (t.ready) tx = tr('Version {0} ist installiert und gilt ab dem nächsten Start.', t.ready);
   else if (t.error) tx = t.error;
-  else if (t.pkgFile && tNew) tx = `Version ${t.latest} ist geladen und im Installationsprogramm geöffnet. Datei: ${t.pkgFile}`;
-  else if (t.pkg && tNew) tx = `Version ${t.latest} ist da. Das Paket (.${t.pkg}) wird geladen und eingespielt, dafür fragt das System nach deinem Passwort.`;
-  else if (tNew) tx = `Version ${t.latest} ist da.`;
-  else if (t.busy === 'check') tx = 'Sucht nach Updates …';
-  else tx = t.latest ? 'Aktuell.' : '';
+  else if (t.pkgFile && tNew) tx = tr('Version {0} ist geladen und im Installationsprogramm geöffnet. Datei: {1}', t.latest, t.pkgFile);
+  else if (t.pkg && tNew) tx = tr('Version {0} ist da. Das Paket (.{1}) wird geladen und eingespielt, dafür fragt das System nach deinem Passwort.', t.latest, t.pkg);
+  else if (tNew) tx = tr('Version {0} ist da.', t.latest);
+  else if (t.busy === 'check') tx = tr('Sucht nach Updates …');
+  else tx = t.latest ? tr('Aktuell.') : '';
   $('uTapeo').textContent = tx;
   $('uTapeoGo').hidden = !(canUpd && tNew && !t.busy);
   $('uRestart').hidden = !t.ready;
@@ -170,27 +215,27 @@ function paintUpd(s) {
   $('uPaintVer').textContent = p.installed ? p.version : '';
   const pNew = p.installed && p.latest && newer(p.latest, p.version);
   let px;
-  if (p.busy === 'download') px = `${p.installed ? 'Aktualisiert' : 'Installiert'} … ${p.pct || 0} %`;
+  if (p.busy === 'download') px = (p.installed ? tr('Aktualisiert … {0} %', p.pct || 0) : tr('Installiert … {0} %', p.pct || 0));
   else if (p.error) px = p.error;
-  else if (!p.installed) px = 'Öffnet im Fenster aus dem Netz. Als Programm geht es auch offline, und Bilder öffnen per Doppelklick.';
-  else if (pNew) px = `Version ${p.latest} ist da.`;
-  else px = 'Als Programm installiert. Die Kachel öffnet es.';
+  else if (!p.installed) px = tr('Öffnet im Fenster aus dem Netz. Als Programm geht es auch offline, und Bilder öffnen per Doppelklick.');
+  else if (pNew) px = tr('Version {0} ist da.', p.latest);
+  else px = tr('Als Programm installiert. Die Kachel öffnet es.');
   $('uPaint').textContent = px;
-  $('uPaintGo').textContent = p.installed ? 'Jetzt aktualisieren' : 'Als Programm installieren';
+  $('uPaintGo').textContent = p.installed ? tr('Jetzt aktualisieren') : tr('Als Programm installieren');
   $('uPaintGo').hidden = !!p.busy || (p.installed && !pNew);
   $('uPaintDel').hidden = !p.installed || !!p.busy;
   bar('uPaintBar', p);
   // Kurzstand oben neben dem Zahnrad: aktuell, Update da, oder Neustart nötig.
   const c = $('updChip'); c.className = 'chipbtn'; c.hidden = !canUpd && !t.latest;
-  if (t.ready) { c.textContent = '↻ Neu starten für ' + t.ready; c.dataset.act = 'restart'; }
-  else if (t.busy === 'install') { c.textContent = '⬇ Wird eingespielt'; c.dataset.act = 'set'; }
-  else if (t.busy === 'download') { c.textContent = '⬇ Update ' + (t.pct || 0) + ' %'; c.dataset.act = 'set'; }
-  else if (tNew) { c.textContent = '⬆ Update ' + t.latest; c.dataset.act = 'set'; }
-  else if (t.latest) { c.textContent = '✓ Aktuell'; c.classList.add('ok'); c.dataset.act = 'set'; c.title = 'Version ' + t.version; }
+  if (t.ready) { c.textContent = '↻ ' + tr('Neu starten für {0}', t.ready); c.dataset.act = 'restart'; }
+  else if (t.busy === 'install') { c.textContent = '⬇ ' + tr('Wird eingespielt'); c.dataset.act = 'set'; }
+  else if (t.busy === 'download') { c.textContent = '⬇ ' + tr('Update {0} %', t.pct || 0); c.dataset.act = 'set'; }
+  else if (tNew) { c.textContent = '⬆ ' + tr('Update {0}', t.latest); c.dataset.act = 'set'; }
+  else if (t.latest) { c.textContent = '✓ ' + tr('Aktuell'); c.classList.add('ok'); c.dataset.act = 'set'; c.title = tr('Version {0}', t.version); }
   else c.hidden = true;
 }
 $('updChip').addEventListener('click', e => { if (e.currentTarget.dataset.act === 'restart') window.tapeo.updRestart(); else showSettings(true); });
-$('uCheck').addEventListener('click', () => { window.tapeo.updCheck(); toast('Sucht nach Updates …'); });
+$('uCheck').addEventListener('click', () => { window.tapeo.updCheck(); toast(tr('Sucht nach Updates …')); });
 $('uTapeoGo').addEventListener('click', () => window.tapeo.updInstall('tapeo'));
 $('uRestart').addEventListener('click', () => window.tapeo.updRestart());
 $('uPaintGo').addEventListener('click', () => window.tapeo.updInstall('tapaint'));
@@ -198,8 +243,8 @@ $('uPaintDel').addEventListener('click', () => window.tapeo.updRemove('tapaint')
 
 // Anwendungs-ID speichern (Office-Dateien per Doppelklick).
 async function saveMsId() {
-  $('msSave').disabled = true; toast('Wird eingerichtet …', 'busy');
-  try { res(await window.tapeo.msclient($('msId').value)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
+  $('msSave').disabled = true; toast(tr('Wird eingerichtet …'), 'busy');
+  try { res(await window.tapeo.msclient($('msId').value)); } catch (e) { toast(tr('Ging nicht: {0}', e.message), 'err'); }
   $('msSave').disabled = false; $('msId').blur();
 }
 $('msSave').addEventListener('click', saveMsId);
@@ -208,7 +253,7 @@ $('msId').addEventListener('keydown', e => { if (e.key === 'Enter') saveMsId(); 
 // Office-Symbole für Office-Dateien im Dateimanager.
 for (const id of ['fiWord', 'fiExcel', 'fiPpt']) $(id).addEventListener('change', async () => {
   const list = [['fiWord', 'word'], ['fiExcel', 'excel'], ['fiPpt', 'powerpoint']].filter(([i]) => $(i).checked).map(([, a]) => a);
-  try { res(await window.tapeo.fileIcons(list)); } catch (e) { toast('Ging nicht: ' + e.message, 'err'); }
+  try { res(await window.tapeo.fileIcons(list)); } catch (e) { toast(tr('Ging nicht: {0}', e.message), 'err'); }
 });
 
 // Karten „Wie gewohnt“: Klick auf die Karte (nicht auf Schalter, Knöpfe, Felder) klappt die Beschreibung auf.
@@ -221,16 +266,17 @@ for (const f of document.querySelectorAll('.feat')) {
 // Zahnrad am Emoji: Anpinnen (Merkzettel 26.11.2026: aus den allgemeinen Einstellungen hierher)
 // „heute 22:47“, „gestern 08:10“, sonst Datum
 function when(t) {
-  const d = new Date(t), now = new Date(), hm = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const d = new Date(t), now = new Date(), hm = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
   const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = (day(now) - day(d)) / 864e5;
-  return diff === 0 ? 'heute ' + hm : diff === 1 ? 'gestern ' + hm : d.toLocaleDateString('de-DE') + ' ' + hm;
+  return diff === 0 ? tr('heute {0}', hm) : diff === 1 ? tr('gestern {0}', hm) : d.toLocaleDateString(LOCALE) + ' ' + hm;
 }
 $('soundFix').addEventListener('click', async e => {
-  const b = e.currentTarget; b.disabled = true; toast('Verbinde neu …', 'busy');
-  try { res(await window.tapeo.soundFix()); } catch (err) { toast('Ging nicht: ' + err.message, 'err'); }
+  const b = e.currentTarget; b.disabled = true; toast(tr('Verbinde neu …'), 'busy');
+  try { res(await window.tapeo.soundFix()); } catch (err) { toast(tr('Ging nicht: {0}', err.message), 'err'); }
   b.disabled = false;
 });
-$('soundDiag').addEventListener('click', async () => { try { const r = await window.tapeo.soundDiag(); if (!r.ok) toast(r.msg, 'err'); } catch (err) { toast('Ging nicht: ' + err.message, 'err'); } });
+$('soundDiag').addEventListener('click', async () => { try { const r = await window.tapeo.soundDiag(); if (!r.ok) toast(r.msg, 'err'); } catch (err) { toast(tr('Ging nicht: {0}', err.message), 'err'); } });
+$('lang').addEventListener('change', async e => { try { res(await window.tapeo.setLang(e.target.value)); } catch (err) { toast(tr('Ging nicht: {0}', err.message), 'err'); } });
 $('emojiGear').addEventListener('click', () => { const o = $('emojiOpts'), on = o.hidden; o.hidden = !on; $('emojiGear').setAttribute('aria-expanded', String(on)); });
 // Erklärungen auf tapaint.app im Standardbrowser
 for (const b of document.querySelectorAll('.flink[data-url]')) b.addEventListener('click', () => window.tapeo.ext(b.dataset.url));

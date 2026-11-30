@@ -1,7 +1,14 @@
 // Emoji-Fenster: suchen, auswählen, Klick oder Enter fügt dort ein, wo vorher getippt wurde.
 (async () => {
   const $ = id => document.getElementById(id);
-  const { groups, list, recent } = await window.emoji.data();
+  const { groups: groupsDe, list, recent, lang = 'de', dict = {}, local } = await window.emoji.data();
+  // Übersetzung (src/i18n.js): Texte im HTML und hier auf Deutsch, Wörterbuch aus dem Hauptprozess.
+  const tr = s => (Object.prototype.hasOwnProperty.call(dict, s) ? dict[s] : s);
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-tip],[aria-label],[placeholder],[title]')) for (const a of ['data-tip', 'aria-label', 'placeholder', 'title']) if (el.hasAttribute(a)) el.setAttribute(a, tr(el.getAttribute(a)));
+  { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) { const k = n.nodeValue.trim(); if (k) n.nodeValue = n.nodeValue.replace(k, tr(k)); } }
+  // Gruppen und Namen: Deutsch und Englisch stehen in data.json, die übrigen Sprachen in names-<code>.json.
+  const groups = local ? local.groups : lang === 'en' ? ['Smileys & Emotion', 'People & Body', 'Components', 'Animals & Nature', 'Food & Drink', 'Travel & Places', 'Activities', 'Objects', 'Symbols', 'Flags'] : groupsDe;
   // Suchtext je Emoji: deutscher und englischer Name plus Schlagworte.
   const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
   // Neuere Emoji nur zeigen, wenn die Emoji-Schrift des Systems sie zeichnet (sonst leere Kästchen):
@@ -15,15 +22,15 @@
     for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40 && (Math.abs(d[i] - d[i + 1]) > 24 || Math.abs(d[i + 1] - d[i + 2]) > 24)) return true;
     return false;
   };
-  const items = list.filter(r => !(r[6] >= 13) || drawn(r[0]))
-    .map(([ch, en, de, kwEn, kwDe, g]) => ({ ch, name: de || en, g, hay: norm(`${de} ${en} ${kwDe} ${kwEn}`) }));
+  const items = list.map((r, i) => [r, local ? local.names[i] || ['', ''] : ['', '']]).filter(([r]) => !(r[6] >= 13) || drawn(r[0]))
+    .map(([[ch, en, de, kwEn, kwDe, g], [lo, kwLo]]) => ({ ch, name: lo || (lang === 'de' ? de || en : en || de), g, hay: norm(`${lo} ${kwLo} ${de} ${en} ${kwDe} ${kwEn}`) }));
   const byCh = new Map(items.map(e => [e.ch, e]));
   let recentItems = recent.map(c => byCh.get(c) || { ch: c, name: '', g: -1 }).slice(0, 24);
   let shown = [], sel = 0;
 
   const sections = () => {
     const out = [];
-    if (recentItems.length) out.push({ id: 'r', title: 'Zuletzt benutzt', icon: '🕘', items: recentItems });
+    if (recentItems.length) out.push({ id: 'r', title: tr('Zuletzt benutzt'), icon: '🕘', items: recentItems });
     groups.forEach((t, g) => { const its = items.filter(e => e.g === g); if (its.length) out.push({ id: 'g' + g, title: t, icon: its[0].ch, items: its }); });
     return out;
   };
@@ -52,7 +59,7 @@
       const score = e => { const n = norm(e.name); return n === q ? 3 : n.startsWith(q) ? 2 : n.includes(q) ? 1 : 0; };
       hits.sort((a, b) => score(b) - score(a) || (score(a) >= 2 ? a.name.length - b.name.length : 0));
       hits.slice(0, 400).forEach(add);
-      if (!hits.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'Nichts gefunden'; grid.append(p); }
+      if (!hits.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = tr('Nichts gefunden'); grid.append(p); }
     } else for (const s of SECS) {
       const h = document.createElement('h3'); h.id = 'h-' + s.id; h.textContent = s.title; grid.append(h);
       s.items.forEach(add);
@@ -100,7 +107,7 @@
     const d = await window.emoji.deco();
     const NS = 'http://www.w3.org/2000/svg';
     const glyph = { min: 'M1 5h8', max: 'M1.5 1.5h7v7h-7z', restore: 'M3 1h6v6M1 3h6v6H1z', close: 'M1.5 1.5l7 7M8.5 1.5l-7 7' };
-    const label = { min: 'Minimieren', max: 'Maximieren', close: 'Schließen' };
+    const label = { min: tr('Minimieren'), max: tr('Maximieren'), close: tr('Schließen') };
     const box = $('wbtns'); box.className = d.style;
     for (const k of d.order) {
       const b = document.createElement('button'); b.type = 'button'; b.className = k; b.title = label[k]; b.setAttribute('aria-label', label[k]); b.tabIndex = -1;
@@ -109,7 +116,7 @@
       b.addEventListener('click', () => window.emoji.win(k));
       box.append(b);
     }
-    const setMax = on => { document.body.classList.toggle('max', on); const b = box.querySelector('.max'); if (b) { b.querySelector('path').setAttribute('d', on ? glyph.restore : glyph.max); b.title = on ? 'Wiederherstellen' : 'Maximieren'; } };
+    const setMax = on => { document.body.classList.toggle('max', on); const b = box.querySelector('.max'); if (b) { b.querySelector('path').setAttribute('d', on ? glyph.restore : glyph.max); b.title = on ? tr('Wiederherstellen') : tr('Maximieren'); } };
     setMax(d.max);
     const pin = $('pin');
     const setPin = on => { pin.classList.toggle('on', on); pin.setAttribute('aria-pressed', String(on)); };

@@ -17,6 +17,7 @@ const { Readable } = require('node:stream');
 const { spawn, spawnSync } = require('node:child_process');
 const { net } = require('electron');
 const { log } = require('./log');
+const { t: tr, N } = require('./i18n');
 
 const BASE_URL = () => (process.env.TAPEO_UPDATE_BASE || 'https://tapaint.app').replace(/\/$/, '');
 const SRC = { tapeo: '/download/info?app=tapeo', tapaint: '/download/info', deb: '/download/info?app=tapeo-deb', rpm: '/download/info?app=tapeo-rpm', pacman: '/download/info?app=tapeo-pacman' };
@@ -120,14 +121,14 @@ class Updater {
     try {
       for await (const chunk of Readable.fromWeb(r.body)) {
         hash.update(chunk); got += chunk.length;
-        if (got > m.size) throw new Error('Datei größer als angekündigt');
+        if (got > m.size) throw new Error(tr('Datei größer als angekündigt'));
         if (!out.write(chunk)) await new Promise(ok => out.once('drain', ok));
         const pct = Math.floor(got * 100 / m.size);
         if (pct !== lastPct && pct % 5 === 0) { lastPct = pct; this.set(id, { pct }); }
       }
       await new Promise((ok, no) => out.end(e => e ? no(e) : ok()));
-      if (got !== m.size) throw new Error(`unvollständig (${got} von ${m.size} Byte)`);
-      if (hash.digest('hex') !== m.sha256) throw new Error('Prüfsumme stimmt nicht');
+      if (got !== m.size) throw new Error(tr('unvollständig ({0} von {1} Byte)', got, m.size));
+      if (hash.digest('hex') !== m.sha256) throw new Error(tr('Prüfsumme stimmt nicht'));
       fs.chmodSync(tmp, 0o755);
       fs.renameSync(tmp, target);
     } catch (e) {
@@ -149,7 +150,7 @@ class Updater {
         this.set(id, { busy: null, latest: m && m.version, checked: Date.now() });
         // Pakete nie von selbst: das Einspielen fragt nach dem Passwort, das soll niemanden überraschen.
         if (m && newer(m.version, have) && auto && !pk) await this.update(id, m);
-      } catch (e) { log('Update-Suche', id, e.message); this.set(id, { busy: null, error: 'Keine Verbindung zu tapaint.app' }); }
+      } catch (e) { log('Update-Suche', id, e.message); this.set(id, { busy: null, error: tr('Keine Verbindung zu tapaint.app') }); }
     }
   }
 
@@ -158,12 +159,12 @@ class Updater {
     try {
       const pk = id === 'tapeo' ? this.pkg() : null;
       m = m || await this.info(pk || id);
-      if (!m) throw new Error('Noch keine Fassung zum Herunterladen');
+      if (!m) throw new Error(tr('Noch keine Fassung zum Herunterladen'));
       if (pk) {
         await this.installPkg(pk, m);
       } else if (id === 'tapeo') {
         const me = this.self();
-        if (!me) throw new Error('Nur in der AppImage-Fassung');
+        if (!me) throw new Error(tr('Nur in der AppImage-Fassung'));
         await this.fetchTo(id, m, me);
         log('tapeo aktualisiert auf', m.version);
         this.set(id, { busy: null, ready: m.version, latest: m.version });
@@ -209,8 +210,8 @@ class Updater {
     });
     log('Paket einspielen:', cmd.join(' '), '→', r.code, r.out.slice(-600));
     // pkexec: 126 = abgelehnt/abgebrochen, 127 = nicht berechtigt.
-    if (r.code === 126 || r.code === 127) throw new Error('Abgebrochen (kein Passwort). Das Paket liegt in ' + file);
-    if (r.code !== 0) { this.set('tapeo', { pkgFile: file }); throw new Error('Die Paketverwaltung meldete einen Fehler. Das Paket liegt in ' + file); }
+    if (r.code === 126 || r.code === 127) throw new Error(tr('Abgebrochen (kein Passwort). Das Paket liegt in {0}', file));
+    if (r.code !== 0) { this.set('tapeo', { pkgFile: file }); throw new Error(tr('Die Paketverwaltung meldete einen Fehler. Das Paket liegt in {0}', file)); }
     this.set('tapeo', { busy: null, ready: m.version, latest: m.version, pkgFile: null });
   }
 

@@ -37,7 +37,7 @@ function create({ base, icon, theme, onPin }) {
     win.loadFile(path.join(__dirname, 'emoji', 'picker.html'));
   };
   const hide = () => { if (win && !win.isDestroyed() && win.isVisible()) win.hide(); };
-  ipcMain.handle('emoji-data', () => ({ groups: data.groups, list: data.list, recent: readRecent() }));
+  ipcMain.handle('emoji-data', () => ({ groups: data.groups, list: data.list, recent: readRecent(), ...require('./i18n').emojiPack() }));
   ipcMain.on('emoji-ready', () => { readyOk = true; });
   ipcMain.handle('emoji-close', () => hide());
   ipcMain.handle('emoji-pick', async (_e, ch) => {

@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
+const { t: tr, N } = require('./i18n');
 
 const home = () => process.env.TAPEO_TEST_HOME || os.homedir();
 const cfgHome = () => process.env.TAPEO_TEST_HOME ? path.join(home(), '.config') : (process.env.XDG_CONFIG_HOME || path.join(home(), '.config'));
@@ -73,19 +74,19 @@ function info(base) {
   const show = !!m || path.basename(cur) !== TARGET;
   let why = '';
   if (!m && show) why = check(cur) || '';
-  return { show, on: !!m, name, can: !why, why, how: m ? `„${name}“ heißt jetzt „Desktop“. Am alten Ort liegt eine unsichtbare Verknüpfung, alte Pfade gehen weiter.` : (why || `Dein Desktop-Ordner heißt „${name}“. Tapeo benennt ihn in „Desktop“ um wie unter Windows; alte Pfade gehen weiter.`) };
+  return { show, on: !!m, name, can: !why, why, how: m ? tr('„{0}“ heißt jetzt „Desktop“. Am alten Ort liegt eine unsichtbare Verknüpfung, alte Pfade gehen weiter.', name) : (why || tr('Dein Desktop-Ordner heißt „{0}“. Tapeo benennt ihn in „Desktop“ um wie unter Windows; alte Pfade gehen weiter.', name)) };
 }
 function check(cur) {
   const target = path.join(home(), TARGET);
-  if (path.basename(cur) === TARGET) return 'Heißt schon „Desktop“.';
-  if (path.dirname(cur) !== home()) return `Der Ordner liegt nicht direkt in deinem Persönlichen Ordner (${cur}).`;
+  if (path.basename(cur) === TARGET) return tr('Heißt schon „Desktop“.');
+  if (path.dirname(cur) !== home()) return tr('Der Ordner liegt nicht direkt in deinem Persönlichen Ordner ({0}).', cur);
   let st = null; try { st = fs.lstatSync(cur); } catch {}
-  if (st && st.isSymbolicLink()) return `„${path.basename(cur)}“ ist selbst eine Verknüpfung. Tapeo lässt das lieber in Ruhe.`;
+  if (st && st.isSymbolicLink()) return tr('„{0}“ ist selbst eine Verknüpfung. Tapeo lässt das lieber in Ruhe.', path.basename(cur));
   let t = null; try { t = fs.lstatSync(target); } catch {}
-  if (t && t.isSymbolicLink()) { try { if (fs.realpathSync(target) === fs.realpathSync(cur)) return ''; } catch {} return '„Desktop“ gibt es schon als Verknüpfung woandershin.'; }
-  if (t && !t.isDirectory()) return 'Es gibt schon eine Datei „Desktop“.';
-  if (t && fs.readdirSync(target).length) return 'Es gibt schon einen Ordner „Desktop“ mit Inhalt. Bitte erst zusammenlegen oder umbenennen.';
-  if (st && t && st.dev !== t.dev) return 'Die Ordner liegen auf verschiedenen Laufwerken.';
+  if (t && t.isSymbolicLink()) { try { if (fs.realpathSync(target) === fs.realpathSync(cur)) return ''; } catch {} return tr('„Desktop“ gibt es schon als Verknüpfung woandershin.'); }
+  if (t && !t.isDirectory()) return tr('Es gibt schon eine Datei „Desktop“.');
+  if (t && fs.readdirSync(target).length) return tr('Es gibt schon einen Ordner „Desktop“ mit Inhalt. Bitte erst zusammenlegen oder umbenennen.');
+  if (st && t && st.dev !== t.dev) return tr('Die Ordner liegen auf verschiedenen Laufwerken.');
   return '';
 }
 
@@ -102,20 +103,20 @@ function on(base) {
   const n = rewrite(cur, target);
   fs.mkdirSync(base, { recursive: true });
   fs.writeFileSync(marker(base), JSON.stringify({ from: cur, to: target, at: Date.now(), links: n }));
-  return { ok: true, msg: `„${path.basename(cur)}“ heißt jetzt „Desktop“. Ganz sichtbar wird es nach dem nächsten Anmelden.` };
+  return { ok: true, msg: tr('„{0}“ heißt jetzt „Desktop“. Ganz sichtbar wird es nach dem nächsten Anmelden.', path.basename(cur)) };
 }
 
 function off(base) {
-  const m = readMark(base); if (!m) return { ok: true, msg: 'Nichts zurückzustellen.' };
+  const m = readMark(base); if (!m) return { ok: true, msg: tr('Nichts zurückzustellen.') };
   let st = null; try { st = fs.lstatSync(m.from); } catch {}
-  if (st && !st.isSymbolicLink()) return { ok: false, msg: `Am alten Ort gibt es wieder einen echten Ordner „${path.basename(m.from)}“. Tapeo lässt beide in Ruhe.` };
+  if (st && !st.isSymbolicLink()) return { ok: false, msg: tr('Am alten Ort gibt es wieder einen echten Ordner „{0}“. Tapeo lässt beide in Ruhe.', path.basename(m.from)) };
   if (st) fs.unlinkSync(m.from);
   if (fs.existsSync(m.to)) fs.renameSync(m.to, m.from); else fs.mkdirSync(m.from, { recursive: true });
   hiddenList(false, path.basename(m.from));
   setDirs(m.from);
   rewrite(m.to, m.from);
   fs.unlinkSync(marker(base));
-  return { ok: true, msg: `Wieder „${path.basename(m.from)}“. Ganz sichtbar nach dem nächsten Anmelden.` };
+  return { ok: true, msg: tr('Wieder „{0}“. Ganz sichtbar nach dem nächsten Anmelden.', path.basename(m.from)) };
 }
 
 module.exports = { info, on, off, current };

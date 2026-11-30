@@ -34,6 +34,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { BrowserWindow, safeStorage, net, ipcMain, shell } = require('electron');
 const { log } = require('./log');
+const { t: tr, N } = require('./i18n');
 
 // Anwendungs-ID (Client) der App-Registrierung „Tapeo“. Nicht geheim.
 // Leer = noch nicht eingerichtet; dann gilt, was im Launcher eingetragen ist (config.json "msClientId").
@@ -155,8 +156,8 @@ class Tokens {
         try { return await this.post({ grant_type: 'refresh_token', refresh_token: t.refresh }); }
         catch (e) { log('OneDrive: Erneuern fehlgeschlagen:', e.code || '', e.message); }
       }
-      if (!interactive) throw loginErr('Bei Microsoft neu anmelden', 'login');
-      if (Date.now() - this.lastLogin < LOGIN_GAP) { log('OneDrive: Anmeldung eben erst erfolgt, kein zweites Fenster'); throw loginErr('Die Anmeldung bei Microsoft hat gerade nicht geklappt. Bitte gleich noch einmal versuchen.', 'login_loop'); }
+      if (!interactive) throw loginErr(tr('Bei Microsoft neu anmelden'), 'login');
+      if (Date.now() - this.lastLogin < LOGIN_GAP) { log('OneDrive: Anmeldung eben erst erfolgt, kein zweites Fenster'); throw loginErr(tr('Die Anmeldung bei Microsoft hat gerade nicht geklappt. Bitte gleich noch einmal versuchen.'), 'login_loop'); }
       if (this.onLogin) this.onLogin();
       log('OneDrive: Anmeldefenster');
       try { return await this.login(parent); } finally { this.lastLogin = Date.now(); }
@@ -174,7 +175,7 @@ class Tokens {
     return new Promise((ok, fail) => {
       // Als Kind des Dokument-Fensters, damit es nicht dahinter verschwindet (Seb, 25.11.2026: Word hing bei
       // „Wird vorbereitet“, die Zustimmung lag unbemerkt als eigenes Fenster in der Taskleiste).
-      const win = new BrowserWindow({ width: 540, height: 720, title: 'Tapeo – mit OneDrive verbinden', autoHideMenuBar: true, show: false,
+      const win = new BrowserWindow({ width: 540, height: 720, title: tr('Tapeo – mit OneDrive verbinden'), autoHideMenuBar: true, show: false,
         ...(parent ? { parent } : {}), webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'consent', 'preload.js') } });
       win.on('page-title-updated', e => e.preventDefault());
       win.once('ready-to-show', () => { win.show(); win.focus(); });
@@ -197,13 +198,13 @@ class Tokens {
         const q = new URL(u).searchParams;
         setImmediate(() => { if (!win.isDestroyed()) win.destroy(); });
         if (q.get('state') !== state) return fail(new Error('Anmeldung: falscher state'));
-        if (!q.get('code')) return fail(new Error(q.get('error_description') || q.get('error') || 'Anmeldung abgebrochen'));
+        if (!q.get('code')) return fail(new Error(q.get('error_description') || q.get('error') || tr('Anmeldung abgebrochen')));
         this.post({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT, code_verifier: verifier }).then(ok, fail);
       };
       win.webContents.on('will-redirect', catchUrl);
       win.webContents.on('will-navigate', catchUrl);
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      win.on('closed', () => { if (!done) fail(Object.assign(new Error('Anmeldung abgebrochen'), { code: 'cancel' })); });
+      win.on('closed', () => { if (!done) fail(Object.assign(new Error(tr('Anmeldung abgebrochen')), { code: 'cancel' })); });
       if (intro) { ipcMain.on('consent', onIntro); win.loadFile(path.join(__dirname, 'consent', 'consent.html')); }
       else win.loadURL(url);
     });
@@ -276,9 +277,9 @@ function writeBack(o, buf, label, notify) {
   const now = stamp(o.target);
   if (o.local != null && now !== null && now !== o.local) {
     const ext = path.extname(o.target);
-    const out = freeName(path.dirname(o.target), `${path.basename(o.target, ext)} (aus ${label})`, ext);
+    const out = freeName(path.dirname(o.target), tr('{0} (aus {1})', path.basename(o.target, ext), label), ext);
     log('OneDrive: lokale Datei geändert, lege daneben', out);
-    notify('Datei wurde auch hier geändert', `Nichts überschrieben. Der Stand aus ${label} liegt daneben: ${path.basename(out)}`, out);
+    notify(tr('Datei wurde auch hier geändert'), tr('Nichts überschrieben. Der Stand aus {0} liegt daneben: {1}', label, path.basename(out)), out);
     o.target = out; o.local = null;
   }
   replaceFile(o.target, buf);
@@ -342,7 +343,7 @@ async function settle(base, graph, key, { force = false, ask = false, notify = (
       if (sha(buf) !== o.hash) {
         const out = writeBack(o, buf, labelOf(o.target), notify);
         log('OneDrive: späte Fassung nachgeholt →', out);
-        if (!force) notify('Nachgeholt: ' + path.basename(out), `${labelOf(o.target)} hatte nach dem Schließen noch gespeichert. Die Datei ist jetzt auf dem neuesten Stand.`, out);
+        if (!force) notify(tr('Nachgeholt: {0}', path.basename(out)), tr('{0} hatte nach dem Schließen noch gespeichert. Die Datei ist jetzt auf dem neuesten Stand.', labelOf(o.target)), out);
       }
     }
     jWrite(base, key, o);
@@ -411,17 +412,17 @@ class Session {
   // oder null, wenn neu hochgeladen werden soll (Kopie weg, oder die Datei auf der Platte wurde inzwischen geändert).
   async resume(o) {
     const fail = msg => { throw new Error(msg); };
-    if (o.state !== 'closed' && alive(o.owner) && o.owner.pid !== ME.pid) fail('Die Datei ist in einem anderen Tapeo-Fenster noch offen.');
+    if (o.state !== 'closed' && alive(o.owner) && o.owner.pid !== ME.pid) fail(tr('Die Datei ist in einem anderen Tapeo-Fenster noch offen.'));
     // Nach einem Konflikt („… (aus Word)“) oder bei umgewandelten alten Formaten gehört die Kopie zu einer anderen
     // Datei: dann wie bisher abschließen (holen, aufräumen) und neu hochladen.
     if (path.resolve(o.file || '') !== this.file || path.resolve(o.target || '') !== this.file) {
       const r = await settle(this.base, this.graph, this.key, { force: true, ask: true, notify: this.notify });
       log('OneDrive: alte Arbeitskopie abgeschlossen:', r);
-      if (r === 'error' || r === 'busy') fail('Von der letzten Sitzung liegt noch eine Arbeitskopie in OneDrive, die sich gerade nicht abholen lässt. Bitte gleich noch einmal öffnen.');
+      if (r === 'error' || r === 'busy') fail(tr('Von der letzten Sitzung liegt noch eine Arbeitskopie in OneDrive, die sich gerade nicht abholen lässt. Bitte gleich noch einmal öffnen.'));
       return null;
     }
     const unlock = lock(this.base, this.key);
-    if (!unlock) fail('Tapeo räumt diese Datei gerade auf. Bitte gleich noch einmal öffnen.');
+    if (!unlock) fail(tr('Tapeo räumt diese Datei gerade auf. Bitte gleich noch einmal öffnen.'));
     try {
       let it;
       try { it = await this.graph.req('GET', `/me/drive/items/${o.id}?$select=id,name,cTag,webUrl,lastModifiedDateTime,parentReference`, { ask: true }); }
@@ -480,7 +481,7 @@ class Session {
           this.seen.add(c.id);
           const out = freeName(path.dirname(this.file), path.basename(c.name, path.extname(c.name)), path.extname(c.name));
           log('OneDrive: umgewandelt zu', c.name, '→', out);
-          this.notify('Umgewandelt', `Office hat eine neue Datei angelegt: ${path.basename(out)}. Die alte bleibt unverändert.`, out);
+          this.notify(tr('Umgewandelt'), tr('Office hat eine neue Datei angelegt: {0}. Die alte bleibt unverändert.', path.basename(out)), out);
           this.item = c; this.cTag = null; this.target = out; this.local = null; this.hash = '';
           this.type = typeOf(c.name);
           this.save(this.closed ? 'closing' : 'open');
@@ -518,7 +519,7 @@ class Session {
       await wait(Math.min(2000, POLL));
     }
     this.save('closed');
-    if (errs) { this.notify('Nicht alles abgeholt', `${path.basename(this.target)}: die Arbeitskopie bleibt in OneDrive unter „Tapeo“. tapeo holt den Rest später von selbst.`); return; }
+    if (errs) { this.notify(tr('Nicht alles abgeholt'), tr('{0}: die Arbeitskopie bleibt in OneDrive unter „Tapeo“. tapeo holt den Rest später von selbst.', path.basename(this.target))); return; }
     log('OneDrive: fertig nach', Math.round((Date.now() - t0) / 1000), 's' + (last > t0 ? ', zuletzt geändert nach ' + Math.round((last - t0) / 1000) + ' s' : ', nichts mehr geändert'));
     if (KEEP > 0) return log('OneDrive: Arbeitskopie bleibt noch', Math.round(KEEP / 60000), 'min für späte Änderungen');
     try { await this.graph.del(this.folder || this.item.id); jDel(this.base, this.key); log('OneDrive: Arbeitskopie gelöscht'); }

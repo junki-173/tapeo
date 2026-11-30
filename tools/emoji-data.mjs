@@ -22,3 +22,14 @@ const version = Math.max(...list.map(r => r[6]));
 const out = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'emoji', 'data.json');
 fs.writeFileSync(out, JSON.stringify({ version, source, groups, list }));
 console.log(list.length, 'Emoji bis Version', version, 'aus emojibase-data', source, '→', out);
+// Namen und Schlagworte für die übrigen Sprachen der Oberfläche (src/i18n.js): je Sprache eine Datei mit Gruppen
+// und [Name, Schlagworte] in derselben Reihenfolge wie list; geladen nur für die gewählte Sprache.
+for (const l of ['fr', 'es', 'zh', 'ja', 'ru']) {
+  const d = load(l, 'data.json'), by = new Map(d.map(e => [e.emoji, e]));
+  const m = load(l, 'messages.json');
+  const g = m.groups.sort((a, b) => a.order - b.order).map(x => x.message);
+  const names = list.map(r => { const e = by.get(r[0]); return e ? [e.label || '', (e.tags || []).join(' ')] : ['', '']; });
+  const f = path.join(path.dirname(out), `names-${l}.json`);
+  fs.writeFileSync(f, JSON.stringify({ source, groups: g, names }));
+  console.log(l, names.filter(n => n[0]).length, 'Namen →', f);
+}

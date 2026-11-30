@@ -9,9 +9,10 @@
   "scripts": {
     "start": "electron .",
     "icons": "node tools/make-icons.mjs",
-    "test": "node test/smoke.mjs && node test/snip.js && node test/drive.js && node test/update.mjs && node test/onedrive.mjs && node test/onedrive-close.mjs && node test/sound.js && electron $([ -n \"$NO_SANDBOX\" ] && echo --no-sandbox) test/closeinfo.js && ELECTRON_RUN_AS_NODE=1 electron test/mime.js && ELECTRON_RUN_AS_NODE=1 electron test/fileicons.js && dbus-run-session -- node test/emojihost.js && dbus-run-session -- node test/kdenotify.js && dbus-run-session -- node test/scope.js",
+    "test": "export TAPEO_LANG=de && node tools/i18n-check.mjs && node test/i18n.js && node test/smoke.mjs && node test/snip.js && node test/drive.js && node test/update.mjs && node test/onedrive.mjs && node test/onedrive-close.mjs && node test/sound.js && electron $([ -n \"$NO_SANDBOX\" ] && echo --no-sandbox) test/closeinfo.js && ELECTRON_RUN_AS_NODE=1 electron test/mime.js && ELECTRON_RUN_AS_NODE=1 electron test/fileicons.js && dbus-run-session -- node test/emojihost.js && dbus-run-session -- node test/kdenotify.js && dbus-run-session -- node test/scope.js",
     "dist": "electron-builder --linux AppImage --publish never",
-    "dist:pkg": "electron-builder --linux deb rpm pacman --publish never"
+    "dist:pkg": "electron-builder --linux deb rpm pacman --publish never",
+    "i18n": "node tools/i18n-check.mjs -v"
   },
   "devDependencies": {
     "electron": "45.3.4",

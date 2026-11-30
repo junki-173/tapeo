@@ -11,6 +11,7 @@ const path = require('node:path');
 const os = require('node:os');
 const desk = require('./desktop');
 const { log } = require('./log');
+const { t: tr, N } = require('./i18n');
 
 const data = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
 const conf = () => process.env.TAPEO_TEST_HOME || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'tapeo');
@@ -104,9 +105,9 @@ async function off() {
 
 function info() {
   const m = mode(), cmd = manualCmd();
-  if (m === 'kde') return { mode: m, can: true, how: 'Meta + Umschalt + S: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage (Strg + V fügt es ein). Spectacle meldet sich kurz und bietet Speichern an.' };
-  if (m === 'gnome') return { mode: m, can: true, how: 'Super + Umschalt + S öffnet die Bildschirmfoto-Leiste von GNOME: Bereich wählen, das Bild liegt in der Zwischenablage und unter Bilder → Bildschirmfotos.' };
-  return { mode: m, can: false, how: cmd ? 'Deine Oberfläche lässt tapeo das Kürzel nicht selbst setzen. Lege in ihren Einstellungen Meta + Umschalt + S auf diesen Befehl: ' + cmd : 'Kein Bildschirmfoto-Werkzeug gefunden. Installiere z. B. Flameshot und lege Meta + Umschalt + S auf „flameshot gui“.' };
+  if (m === 'kde') return { mode: m, can: true, how: tr('Meta + Umschalt + S: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage (Strg + V fügt es ein). Spectacle meldet sich kurz und bietet Speichern an.') };
+  if (m === 'gnome') return { mode: m, can: true, how: tr('Super + Umschalt + S öffnet die Bildschirmfoto-Leiste von GNOME: Bereich wählen, das Bild liegt in der Zwischenablage und unter Bilder → Bildschirmfotos.') };
+  return { mode: m, can: false, how: cmd ? tr('Deine Oberfläche lässt tapeo das Kürzel nicht selbst setzen. Lege in ihren Einstellungen Meta + Umschalt + S auf diesen Befehl: {0}', cmd) : tr('Kein Bildschirmfoto-Werkzeug gefunden. Installiere z. B. Flameshot und lege Meta + Umschalt + S auf „flameshot gui“.') };
 }
 
 module.exports = { on, off, info, mode, META_SHIFT_S };

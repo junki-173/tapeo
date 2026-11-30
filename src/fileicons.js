@@ -9,6 +9,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFile } = require('node:child_process');
 const { TYPES } = require('./onedrive');
+const { t: tr, N } = require('./i18n');
 
 const data = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
 const pkgFile = () => path.join(data(), 'mime', 'packages', 'tapeo-office.xml');
@@ -44,7 +45,7 @@ function apply(which, iconOf) {
     if (want.includes(a)) { try { fs.writeFileSync(f, svg(iconOf(a))); } catch (e) { require('./log').log('Datei-Symbol', a, e.message); } }
     else { try { fs.unlinkSync(f); } catch {} }
   }
-  if (!want.length) { try { fs.unlinkSync(pkgFile()); } catch {} refresh(); return { ok: true, msg: 'Office-Dateien zeigen wieder die Symbole deines Themas.' }; }
+  if (!want.length) { try { fs.unlinkSync(pkgFile()); } catch {} refresh(); return { ok: true, msg: tr('Office-Dateien zeigen wieder die Symbole deines Themas.') }; }
   const types = Object.values(TYPES).filter(t => want.includes(t.app));
   const seen = new Set();
   const xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<!-- Von tapeo angelegt: Office-Symbole für Office-Dateien. -->',
@@ -54,7 +55,7 @@ function apply(which, iconOf) {
   fs.mkdirSync(path.dirname(pkgFile()), { recursive: true });
   fs.writeFileSync(pkgFile(), xml);
   refresh();
-  return { ok: true, msg: 'Office-Dateien zeigen jetzt Office-Symbole. Ein offener Dateimanager zeigt sie nach einem Neustart.' };
+  return { ok: true, msg: tr('Office-Dateien zeigen jetzt Office-Symbole. Ein offener Dateimanager zeigt sie nach einem Neustart.') };
 }
 const active = () => { try { const t = fs.readFileSync(pkgFile(), 'utf8'); return APPS.filter(a => t.includes(icoName(a))); } catch { return []; } };
 

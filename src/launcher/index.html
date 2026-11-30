@@ -76,8 +76,8 @@
         <span class="ftx"><b>Ordner „Desktop“</b><span id="deskSub">Der Desktop-Ordner heißt wieder Desktop.</span></span>
         <input type="checkbox" id="deskdir" class="sw" aria-label="Ordner Desktop">
         <div class="fmore">
-          <p><b>Was passiert:</b> Der Ordner „<span class="dname">Schreibtisch</span>“ in deinem Persönlichen Ordner wird in „Desktop“ umbenannt, mit allem, was darin liegt. Nichts wird kopiert, verschoben oder gelöscht.</p>
-          <p><b>Damit nichts kaputtgeht:</b> Am alten Ort bleibt eine unsichtbare Verknüpfung „<span class="dname">Schreibtisch</span>“ → „Desktop“. Programme, die noch den alten Pfad kennen, finden so weiter alles. Die Systemeinstellung für den Desktop-Ordner und die Lesezeichen im Dateimanager zieht tapeo mit.</p>
+          <p id="deskWhat" data-noi18n></p>
+          <p id="deskSafe" data-noi18n></p>
           <p><b>Was nicht passiert:</b> Dokumente, Bilder, Downloads und alle anderen Ordner bleiben genau, wie sie sind.</p>
           <p><b>Rückgängig:</b> Schalter aus, und alles ist wie vorher. Unter KDE zeigt der Desktop den neuen Namen ganz erst nach dem nächsten Anmelden.</p>
           <p class="fhow" id="deskHow"></p>
@@ -88,6 +88,10 @@
 </main>
 <main id="settings" hidden>
   <div class="sethead"><button id="back" class="quiet small">← Zurück</button><h2>Einstellungen</h2></div>
+  <section class="card">
+    <h2>Sprache</h2>
+    <label class="opt"><span class="ico">🌐</span><span class="otx">Sprache von Tapeo</span><select id="lang" aria-label="Sprache von Tapeo"></select></label>
+  </section>
   <section class="card">
     <h2>Start und Hintergrund</h2>
     <label class="opt"><span class="ico">🗂️</span><span class="otx">Apps im Startmenü zeigen</span><input type="checkbox" id="menu" class="sw"></label>

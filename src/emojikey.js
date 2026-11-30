@@ -9,6 +9,7 @@ const os = require('node:os');
 const desk = require('./desktop');
 const integrate = require('./integrate');
 const { log } = require('./log');
+const { t: tr, N } = require('./i18n');
 
 const KDE_ID = 'org.kde.plasma.emojier.desktop';
 const data = () => process.env.TAPEO_TEST_DATA || process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
@@ -137,12 +138,12 @@ async function refresh() { const m = mode(); if (m === 'kde') await kdeRefresh()
 function info() {
   const m = mode();
   const how = {
-    kde: 'Meta + . öffnet sofort die Emoji-Auswahl von tapeo mit allen aktuellen Emoji, die deine Emoji-Schrift kennt. Ein Klick oder Enter fügt es direkt ein, wo du gerade schreibst.',
-    gnome: 'Super + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.',
-    manual: 'Lege in den Einstellungen deiner Oberfläche ein Tastenkürzel (z. B. Super + .) für diesen Befehl an: ' + cmdText(),
+    kde: tr('Meta + . öffnet sofort die Emoji-Auswahl von tapeo mit allen aktuellen Emoji, die deine Emoji-Schrift kennt. Ein Klick oder Enter fügt es direkt ein, wo du gerade schreibst.'),
+    gnome: tr('Super + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.'),
+    manual: tr('Lege in den Einstellungen deiner Oberfläche ein Tastenkürzel (z. B. Super + .) für diesen Befehl an: {0}', cmdText()),
   }[m];
   const grant = (desk.wayland() ? (desk.kde() || desk.gnome() || !desk.has('wtype')) : !desk.has('xdotool')) ? true : false;
-  const first = grant ? ' Beim Einschalten fragt die Oberfläche einmal, ob tapeo Tastatureingaben senden darf.' : '';
+  const first = grant ? ' ' + tr('Beim Einschalten fragt die Oberfläche einmal, ob tapeo Tastatureingaben senden darf.') : '';
   return { mode: m, grant, how: how + first };
 }
 

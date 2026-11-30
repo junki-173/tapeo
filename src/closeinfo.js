@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { BrowserWindow, ipcMain, shell } = require('electron');
 const { log } = require('./log');
+const { t: tr, N } = require('./i18n');
 
 const MORE = 'https://tapaint.app/faq#closing';
 const mark = base => path.join(base, 'close-info-off');
@@ -21,7 +22,7 @@ function show(base, near) {
   if (shown || !wanted(base)) return null;
   shown = true;
   const at = near && near.width ? { x: Math.round(near.x + (near.width - W) / 2), y: Math.round(near.y + Math.max(0, (near.height - H) / 3)) } : {};
-  const win = new BrowserWindow({ width: W, height: H, ...at, useContentSize: true, title: 'Tapeo – wird gespeichert', autoHideMenuBar: true,
+  const win = new BrowserWindow({ width: W, height: H, ...at, useContentSize: true, title: tr('Tapeo – wird gespeichert'), autoHideMenuBar: true,
     show: false, minimizable: false, maximizable: false, backgroundColor: '#f3f3f4',
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'consent', 'preload.js') } });
   win.on('page-title-updated', e => e.preventDefault());

@@ -30,6 +30,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { log } = require('./log');
+const { t: tr, N } = require('./i18n');
 
 const envMs = (n, d) => { const v = process.env[n]; return v !== undefined && v !== '' && isFinite(+v) ? +v : d; };
 const ASOUND = process.env.TAPEO_TEST_ASOUND || '/proc/asound';
@@ -279,18 +280,18 @@ async function reconnect(why, { auto = false } = {}) {
   if (busy) return busy;
   busy = (async () => {
     const st = await current();
-    if (!st.ok) return { ok: false, msg: st.why === 'nopactl' ? 'Dafür fehlt das Programm pactl (Paket pulseaudio-utils bzw. libpulse).' : 'Die Tonausgabe ließ sich nicht abfragen.' };
-    if (!st.sink) return { ok: false, msg: 'Kein Standard-Ausgang eingestellt.' };
-    if (!st.alsa) return { ok: false, msg: `„${st.sink.desc || st.name}“ lässt sich nicht neu verbinden.` };
-    if (auto && !st.hdmi) return { ok: false, skip: true, msg: 'Ton läuft nicht über den Monitor.' };
+    if (!st.ok) return { ok: false, msg: st.why === 'nopactl' ? tr('Dafür fehlt das Programm pactl (Paket pulseaudio-utils bzw. libpulse).') : tr('Die Tonausgabe ließ sich nicht abfragen.') };
+    if (!st.sink) return { ok: false, msg: tr('Kein Standard-Ausgang eingestellt.') };
+    if (!st.alsa) return { ok: false, msg: tr('„{0}“ lässt sich nicht neu verbinden.', st.sink.desc || st.name) };
+    if (auto && !st.hdmi) return { ok: false, skip: true, msg: tr('Ton läuft nicht über den Monitor.') };
     const card = st.card, prof = card.active, alt = altProfile(card), sinkName = st.name;
-    if (!prof || prof === 'off') return { ok: false, msg: 'Die Karte ist ausgeschaltet.' };
+    if (!prof || prof === 'off') return { ok: false, msg: tr('Die Karte ist ausgeschaltet.') };
     if (st.hdmi) setTrack(st);
     const before = await snapNow().catch(() => null);
     ownUntil = Infinity;
     log('Ton: verbinde neu (' + why + '):', card.name, prof, '→', alt, '→', prof, '| Ausgang', sinkName);
     const a = await pactl(['set-card-profile', card.name, alt]);
-    if (!a.ok) { ownUntil = Date.now() + QUIET_AFTER; log('Ton: Umschalten ging nicht:', a.err.trim()); return { ok: false, msg: 'Umschalten ging nicht: ' + a.err.trim().slice(0, 120) }; }
+    if (!a.ok) { ownUntil = Date.now() + QUIET_AFTER; log('Ton: Umschalten ging nicht:', a.err.trim()); return { ok: false, msg: tr('Umschalten ging nicht: {0}', a.err.trim().slice(0, 120)) }; }
     await wait(SWITCH_WAIT);
     // Zurück, notfalls mehrmals: auf dem Ausweichprofil darf es nie hängen bleiben.
     let back = false;
@@ -313,7 +314,7 @@ async function reconnect(why, { auto = false } = {}) {
     remember({ at: Date.now(), why, ok: !!ok });
     log('Ton:', ok ? 'neu verbunden' : 'neu verbinden unvollständig', JSON.stringify({ profile: now && now.card && now.card.active, sink: now && now.name }));
     setTimeout(async () => { const after = await snapNow().catch(() => null); await writeDiag('tapeo-' + why, before, after); }, AFTER_WAIT);
-    return ok ? { ok: true, msg: 'Ton neu verbunden.' } : { ok: false, msg: 'Neu verbinden hat nicht ganz geklappt. Details stehen im Protokoll.' };
+    return ok ? { ok: true, msg: tr('Ton neu verbunden.') } : { ok: false, msg: tr('Neu verbinden hat nicht ganz geklappt. Details stehen im Protokoll.') };
   })().finally(() => { busy = null; if (ownUntil === Infinity) ownUntil = Date.now() + QUIET_AFTER; });
   return busy;
 }
@@ -337,12 +338,12 @@ function schedule(why, ms) {
     if (why === 'journal' && Math.abs(profAt - jHintAt) < QUIET_AFTER) return log('Ton: Hinweis im Journal gehörte zu einem Profilwechsel, kein Fehler');
     if (history.length && t - history[history.length - 1] < MIN_GAP) return quiet('gap', 'Ton: kein neues Verbinden (' + why + '), eben erst passiert');
     if (history.length >= MAX_HOUR) return quiet('hour', 'Ton: kein neues Verbinden (' + why + '), schon', MAX_HOUR, 'Mal in der letzten Stunde');
-    const tr = tries[why] || (tries[why] = { n: 0, last: 0 });
-    if (t - tr.last > BACKOFF) tr.n = 0;
-    if (why !== 'stall' && tr.n >= TRIES) return quiet('back-' + why, 'Ton: kein neues Verbinden (' + why + '), hat eben', TRIES, 'Mal nicht geholfen');
+    const tc = tries[why] || (tries[why] = { n: 0, last: 0 });
+    if (t - tc.last > BACKOFF) tc.n = 0;
+    if (why !== 'stall' && tc.n >= TRIES) return quiet('back-' + why, 'Ton: kein neues Verbinden (' + why + '), hat eben', TRIES, 'Mal nicht geholfen');
     const st = await current();
     if (!st.ok || !st.hdmi) return;
-    history.push(t); tr.n++; tr.last = t;
+    history.push(t); tc.n++; tc.last = t;
     if (why === 'stall') stallTries++;
     const r = await reconnect(why, { auto: true });
     onDone(r, why);
@@ -538,25 +539,25 @@ const resumed = () => { if (enabled) soon('resume', 5000, () => refreshWatched()
 let peekAt = 0;
 async function peek() { if (Date.now() - peekAt < 5000 || busy) return; peekAt = Date.now(); try { await refreshWatched(); } catch {} }
 
-const WHY = { journal: 'weil PipeWire ein Programm nicht verbinden konnte', stuck: 'weil ein Programm nicht durchkam', stall: 'weil die Soundkarte stand', manual: 'von Hand',
-  resume: 'nach dem Standby', login: 'nach dem Anmelden', monitor: 'als der Monitor wieder anging' }; // die letzten drei: ältere Fassungen
+const WHY = { journal: N('weil PipeWire ein Programm nicht verbinden konnte'), stuck: N('weil ein Programm nicht durchkam'), stall: N('weil die Soundkarte stand'), manual: N('von Hand'),
+  resume: N('nach dem Standby'), login: N('nach dem Anmelden'), monitor: N('als der Monitor wieder anging') }; // die letzten drei: ältere Fassungen
 function view() {
   const can = hasPactl();
   let how = '';
-  if (!can) how = 'Dafür fehlt das Programm pactl (Paket pulseaudio-utils bzw. libpulse).';
-  else if (info.cur && !info.cur.hdmi) how = `Gerade läuft der Ton über „${info.cur.desc}“. tapeo greift nur ein, wenn der Ton über den Monitor läuft.`;
-  else if (info.cur) how = `Ausgang: ${info.cur.desc}`;
+  if (!can) how = tr('Dafür fehlt das Programm pactl (Paket pulseaudio-utils bzw. libpulse).');
+  else if (info.cur && !info.cur.hdmi) how = tr('Gerade läuft der Ton über „{0}“. tapeo greift nur ein, wenn der Ton über den Monitor läuft.', info.cur.desc);
+  else if (info.cur) how = tr('Ausgang: {0}', info.cur.desc);
   const own = log200.filter(x => x.why !== 'user'), mine = log200.filter(x => x.why === 'user');
-  const e = own[own.length - 1], l = e ? { at: e.at, ok: e.ok, why: WHY[e.why] || e.why } : null;
+  const e = own[own.length - 1], l = e ? { at: e.at, ok: e.ok, why: tr(WHY[e.why] || e.why) } : null;
   // Statistik: wie oft tapeo neu verbunden hat, je Grund (häufigster zuerst), seit wann; getrennt: wie oft von Hand
   let stats = null;
   if (own.length) {
     const by = {}; for (const x of own) by[x.why] = (by[x.why] || 0) + 1;
     stats = { n: own.length, since: own[0].at, fails: own.filter(x => !x.ok).length,
-      by: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ why: WHY[k] || k, n })) };
+      by: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ why: tr(WHY[k] || k), n })) };
   }
   const user = mine.length ? { n: mine.length, last: mine[mine.length - 1].at } : null;
-  return { can, how, last: l, stats, user, diag: diagCount() };
+  return { can, how, notNow: !!(can && info.cur && !info.cur.hdmi), last: l, stats, user, diag: diagCount() };
 }
 const openDiag = () => { const d = diagDir(); if (d) try { fs.mkdirSync(d, { recursive: true }); } catch {} return d; };
 

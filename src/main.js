@@ -22,6 +22,8 @@ const deskdir = require('./deskdir');
 const systheme = require('./systheme');
 const sound = require('./sound');
 const closeinfo = require('./closeinfo');
+const i18n = require('./i18n');
+const tr = i18n.t;
 
 const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
 const APP_ID = arg('tapeo-app');
@@ -46,6 +48,8 @@ const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
 let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true, sound: false };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
+// Sprache: Einstellung im Launcher, sonst die des Systems (i18n.js).
+i18n.setLang(cfg.lang || '');
 // Frühere Fassung: ein Schalter für alle.
 if (!Array.isArray(cfg.desktop)) cfg.desktop = cfg.desktop ? APPS.map(a => a.id) : [];
 // Bis 0.0.7 hieß die tapaint-Kachel graint.
@@ -118,7 +122,7 @@ function downloads() {
     if (process.env.TAPEO_TEST_SAVE) ask = Promise.resolve(process.env.TAPEO_TEST_SAVE === 'cancel' ? null : path.join(process.env.TAPEO_TEST_SAVE, name));
     else {
       const parent = home && !home.isDestroyed() && home.isVisible() ? home : undefined;
-      const opts = { title: 'Speichern unter', defaultPath: path.join(saveDirFor(home), name), buttonLabel: 'Speichern', properties: ['createDirectory', 'showOverwriteConfirmation'] };
+      const opts = { title: tr('Speichern unter'), defaultPath: path.join(saveDirFor(home), name), buttonLabel: tr('Speichern'), properties: ['createDirectory', 'showOverwriteConfirmation'] };
       ask = (parent ? dialog.showSaveDialog(parent, opts) : dialog.showSaveDialog(opts))
         .then(r => (r.canceled || !r.filePath ? null : r.filePath), e => { log('Speichern-Dialog:', e.message); return undefined; });
     }
@@ -137,7 +141,7 @@ function downloads() {
       log('Download gespeichert', target);
       try { fs.writeFileSync(lastDirFile(), path.dirname(target)); } catch {}
       if (!Notification.isSupported()) return;
-      const n = new Notification({ title: fallback ? 'Gespeichert (ohne Nachfrage)' : 'Gespeichert', body: target.replace(require('node:os').homedir(), '~'), icon: iconOf(ME ? ME.id : 'tapeo'), silent: !fallback });
+      const n = new Notification({ title: fallback ? tr('Gespeichert (ohne Nachfrage)') : tr('Gespeichert'), body: target.replace(require('node:os').homedir(), '~'), icon: iconOf(ME ? ME.id : 'tapeo'), silent: !fallback });
       n.on('click', () => shell.showItemInFolder(target));
       n.show();
     });
@@ -442,8 +446,8 @@ async function openLocal(file) {
   }
   if (!od.clientId(BASE)) {
     const { dialog } = require('electron');
-    const r = await dialog.showMessageBox({ type: 'info', title: 'Tapeo', message: 'Office-Dateien per Doppelklick sind noch nicht eingerichtet.',
-      detail: 'Im Tapeo-Fenster unter „Wie gewohnt“ → „Office-Dateien per Doppelklick“ die Anwendungs-ID eintragen.', buttons: ['Tapeo öffnen', 'Schließen'], defaultId: 0 });
+    const r = await dialog.showMessageBox({ type: 'info', title: 'Tapeo', message: tr('Office-Dateien per Doppelklick sind noch nicht eingerichtet.'),
+      detail: tr('Im Tapeo-Fenster unter „Wie gewohnt“ → „Office-Dateien per Doppelklick“ die Anwendungs-ID eintragen.'), buttons: [tr('Tapeo öffnen'), tr('Schließen')], defaultId: 0 });
     if (r.response === 0) { const [exe, ...pre] = integrate.command(); spawn(exe, pre, { detached: true, stdio: 'ignore' }).unref(); }
     return quitWhenSynced();
   }
@@ -452,17 +456,17 @@ async function openLocal(file) {
   const win = webWindow(null, ME.name, iconOf(ME.id), inside, null);
   win.tapeoFile = file;
   const name = path.basename(file);
-  win.loadURL(infoPage(name, 'Wird für ' + escH(ME.name) + ' vorbereitet …'));
+  win.loadURL(infoPage(name, tr('Wird für {0} vorbereitet …', escH(ME.name))));
   let started = false;
   odTokens.parent = win;
   // Nur solange die Datei noch vorbereitet wird; später ersetzt ein Hinweis nie das offene Dokument.
-  odTokens.onLogin = () => { if (!started && !win.isDestroyed()) win.loadURL(infoPage(name, 'Einmal bei Microsoft zustimmen: im Fenster „Tapeo – mit OneDrive verbinden“.<br>Danach öffnet sich die Datei hier.')); };
+  odTokens.onLogin = () => { if (!started && !win.isDestroyed()) win.loadURL(infoPage(name, escH(tr('Einmal bei Microsoft zustimmen: im Fenster „Tapeo – mit OneDrive verbinden“.')) + '<br>' + escH(tr('Danach öffnet sich die Datei hier.')))); };
   // Wird dieselbe Datei gerade noch abgeschlossen (eben geschlossen, Office speichert nach): erst das abwarten.
   const prev = finishingFor.get(file);
-  if (prev) { win.loadURL(infoPage(name, 'Der letzte Stand aus ' + escH(ME.name) + ' wird noch gespeichert …')); await prev.catch(() => {}); }
+  if (prev) { win.loadURL(infoPage(name, tr('Der letzte Stand aus {0} wird noch gespeichert …', escH(ME.name)))); await prev.catch(() => {}); }
   const sess = new od.Session({ file, graph: odGraph, base: BASE, notify: odNotify });
   // Anmeldung unterwegs abgelaufen: einmal Bescheid geben, neu anmelden, sobald das Fenster wieder vorn ist.
-  sess.onAuthLost = () => odNotify(`${ME.name}: bei Microsoft neu anmelden`, `Änderungen an ${name} kommen gerade nicht auf deinen Rechner. Zurück im Fenster fragt Microsoft einmal nach.`);
+  sess.onAuthLost = () => odNotify(tr('{0}: bei Microsoft neu anmelden', ME.name), tr('Änderungen an {0} kommen gerade nicht auf deinen Rechner. Zurück im Fenster fragt Microsoft einmal nach.', name));
   win.on('focus', () => { if (sess.authLost && !sess.closed) { odTokens.parent = win; sess.relogin(); } });
   opened.set(file, { win, sess });
   win.on('closed', () => {
@@ -481,7 +485,7 @@ async function openLocal(file) {
     sess.closed = true;
     if (win.isDestroyed()) return;
     if (e.code === 'cancel') return win.close();
-    win.loadURL(infoPage('Ließ sich nicht öffnen', escH(name) + '<br><br>' + escH(e.message) + '<br><br>Die Datei auf deinem Rechner ist unverändert.'));
+    win.loadURL(infoPage(tr('Ließ sich nicht öffnen'), escH(name) + '<br><br>' + escH(e.message) + '<br><br>' + escH(tr('Die Datei auf deinem Rechner ist unverändert.'))));
   }
 }
 
@@ -517,10 +521,11 @@ async function runLauncher() {
   const updNotify = () => {
     const u = upd.state();
     const tell = (key, title, body) => { if (told.has(key) || !Notification.isSupported() || process.env.TAPEO_UPDATE_BASE) return; told.add(key); new Notification({ title, body, icon: iconOf('tapeo') }).show(); };
-    if (u.tapeo.ready) tell('t' + u.tapeo.ready, 'Tapeo ' + u.tapeo.ready + ' ist installiert', 'Gilt ab dem nächsten Start von Tapeo.');
-    if (u.tapaint.fresh && u.tapaint.version) tell('p' + u.tapaint.version, 'Tapaint ist installiert', 'Die Tapaint-Kachel öffnet jetzt das Programm.');
+    if (u.tapeo.ready) tell('t' + u.tapeo.ready, tr('Tapeo {0} ist installiert', u.tapeo.ready), tr('Gilt ab dem nächsten Start von Tapeo.'));
+    if (u.tapaint.fresh && u.tapaint.version) tell('p' + u.tapaint.version, tr('Tapaint ist installiert'), tr('Die Tapaint-Kachel öffnet jetzt das Programm.'));
   };
   const state = () => ({
+    lang: i18n.lang, langPref: cfg.lang || '', langs: i18n.LANGS, dict: i18n.dict,
     apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
@@ -577,11 +582,11 @@ async function runLauncher() {
   // Ton über den Monitor (sound.js): Knopf „Jetzt neu verbinden“ und Infobereich
   const soundFix = async () => { const r = await sound.reconnect('manual'); send(); return r; };
   ipcMain.handle('sound-fix', soundFix);
-  ipcMain.handle('sound-diag', async () => { const d = sound.openDiag(); if (!d) return { ok: false, msg: 'Noch keine Aufzeichnungen.' }; const e = await shell.openPath(d); return e ? { ok: false, msg: e } : { ok: true }; });
+  ipcMain.handle('sound-diag', async () => { const d = sound.openDiag(); if (!d) return { ok: false, msg: tr('Noch keine Aufzeichnungen.') }; const e = await shell.openPath(d); return e ? { ok: false, msg: e } : { ok: true }; });
   ipcMain.handle('open', (_e, id) => { if (APPS.some(a => a.id === id)) startApp(id); });
   ipcMain.handle('login', () => {
     if (loginWin && !loginWin.isDestroyed()) return loginWin.focus();
-    const w = loginWin = webWindow(process.env.TAPEO_TEST_LOGIN || 'https://www.office.com/login', 'Tapeo – Anmeldung', iconOf('tapeo'), msInside);
+    const w = loginWin = webWindow(process.env.TAPEO_TEST_LOGIN || 'https://www.office.com/login', tr('Tapeo – Anmeldung'), iconOf('tapeo'), msInside);
     // Sobald die Anmeldung steht und die Seite die Anmeldeseiten verlässt, ist das Fenster fertig.
     const check = async () => {
       if (w.isDestroyed()) return;
@@ -594,7 +599,7 @@ async function runLauncher() {
     w.webContents.on('did-finish-load', check);
     w.on('closed', async () => { await shared.flush(); send(); fetchIcons(); });
   });
-  ipcMain.handle('account', () => { webWindow(isMsa() ? 'https://account.microsoft.com/' : 'https://myaccount.microsoft.com/', 'Tapeo – Konto', iconOf('tapeo'), msInside, 'https://account.microsoft.com/'); });
+  ipcMain.handle('account', () => { webWindow(isMsa() ? 'https://account.microsoft.com/' : 'https://myaccount.microsoft.com/', tr('Tapeo – Konto'), iconOf('tapeo'), msInside, 'https://account.microsoft.com/'); });
   ipcMain.handle('logout', async () => {
     try { await session.defaultSession.clearStorageData(); } catch (e) { log(e.message); }
     try { fs.unlinkSync(msaMark()); } catch {}
@@ -613,9 +618,9 @@ async function runLauncher() {
       tray.setToolTip('Tapeo');
       tray.setContextMenu(Menu.buildFromTemplate([
         ...APPS.map(a => ({ label: a.name, click: () => startApp(a.id) })), { type: 'separator' },
-        { label: 'Ton neu verbinden', click: () => soundFix().then(r => { if (Notification.isSupported()) new Notification({ title: r.ok ? 'Ton neu verbunden' : 'Ton', body: r.ok ? 'Der Ausgang wurde neu geöffnet.' : r.msg, icon: iconOf('tapeo') }).show(); }) },
+        { label: tr('Ton neu verbinden'), click: () => soundFix().then(r => { if (Notification.isSupported()) new Notification({ title: r.ok ? tr('Ton neu verbunden') : tr('Ton'), body: r.ok ? tr('Der Ausgang wurde neu geöffnet.') : r.msg, icon: iconOf('tapeo') }).show(); }) },
         { type: 'separator' },
-        { label: 'Tapeo öffnen', click: showWin }, { label: 'Beenden', click: () => { quitting = true; app.quit(); } },
+        { label: tr('Tapeo öffnen'), click: showWin }, { label: tr('Beenden'), click: () => { quitting = true; app.quit(); } },
       ]));
       tray.on('click', showWin);
     } catch (e) { log('Infobereich:', e.message); tray = null; }
@@ -694,85 +699,92 @@ async function runLauncher() {
     // Antwortet mit einer kurzen Rückmeldung für den Launcher ("Läuft", "Aus", oder warum es nicht ging).
     if (what === 'emojiPin') {
       require('./emojichrome').setPin(BASE, !!on); if (emojiUi) emojiUi.showPin(!!on); send();
-      return { ok: true, msg: on ? 'Das Emoji-Board bleibt nach dem Einfügen offen.' : 'Das Emoji-Board schließt nach dem Einfügen.' };
+      return { ok: true, msg: on ? tr('Das Emoji-Board bleibt nach dem Einfügen offen.') : tr('Das Emoji-Board schließt nach dem Einfügen.') };
     }
     if (what === 'office') {
-      if (on && !od.clientId(BASE)) { send(); return { ok: false, msg: 'Erst die Anwendungs-ID von Microsoft eintragen.' }; }
+      if (on && !od.clientId(BASE)) { send(); return { ok: false, msg: tr('Erst die Anwendungs-ID von Microsoft eintragen.') }; }
       let r; try { integ(); r = on ? require('./mimedefault').on(BASE) : require('./mimedefault').off(BASE);
         // Beim ersten Einschalten auch die Office-Symbole für die Dateien (abwählbar unter Einstellungen → Symbole).
-        if (on && !cfg.fileIconsSet) { cfg.fileIconsSet = true; save(); try { fileIcons(['word', 'excel', 'powerpoint']); } catch {} } } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
+        if (on && !cfg.fileIconsSet) { cfg.fileIconsSet = true; save(); try { fileIcons(['word', 'excel', 'powerpoint']); } catch {} } } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: tr('Ging nicht: {0}', e.message) }; }
       send(); return r;
     }
     if (what === 'snip') {
       const ok = on ? await snip.on() : (await snip.off(), true);
       cfg.snip = !!(on && ok); save(); send();
       if (on && !ok) return { ok: false, msg: snip.info().how };
-      return { ok: true, msg: on ? 'Läuft. Meta + Umschalt + S schneidet einen Bereich aus.' : 'Aus. Das Kürzel gehört wieder deiner Oberfläche.' };
+      return { ok: true, msg: on ? tr('Läuft. Meta + Umschalt + S schneidet einen Bereich aus.') : tr('Aus. Das Kürzel gehört wieder deiner Oberfläche.') };
     }
     if (what === 'sound') {
       cfg.sound = !!on; save();
-      if (!on) { sound.stop(); send(); return { ok: true, msg: 'Aus. tapeo schaltet am Ton nichts mehr um.' }; }
+      if (!on) { sound.stop(); send(); return { ok: true, msg: tr('Aus. tapeo schaltet am Ton nichts mehr um.') }; }
       await startSound(); send();
       const v = sound.view();
       if (!v.can) { cfg.sound = false; save(); sound.stop(); send(); return { ok: false, msg: v.how }; }
-      return { ok: true, msg: v.how && /nur ein/.test(v.how) ? 'Läuft. ' + v.how : 'Läuft. Bleibt der Ton über den Monitor stumm, verbindet tapeo ihn neu.' };
+      return { ok: true, msg: v.how && v.notNow ? tr('Läuft.') + ' ' + v.how : tr('Läuft. Bleibt der Ton über den Monitor stumm, verbindet tapeo ihn neu.') };
     }
     if (what === 'deskdir') {
-      let r; try { r = on ? deskdir.on(BASE) : deskdir.off(BASE); } catch (e) { log('Desktop-Ordner:', e.message); r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
+      let r; try { r = on ? deskdir.on(BASE) : deskdir.off(BASE); } catch (e) { log('Desktop-Ordner:', e.message); r = { ok: false, msg: tr('Ging nicht: {0}', e.message) }; }
       log('Desktop-Ordner', on ? 'an' : 'aus', JSON.stringify(r));
       integ(); send(); return r;
     }
     if (!['menu', 'original', 'tray', 'autostart', 'clip', 'emoji', 'autoUpdate'].includes(what)) return;
     cfg[what] = !!on; save();
-    if (what === 'autoUpdate') { if (on) upd.check(true); send(); return { ok: true, msg: on ? 'Updates kommen ab jetzt von selbst.' : 'Updates nur noch, wenn du sie startest.' }; }
+    if (what === 'autoUpdate') { if (on) upd.check(true); send(); return { ok: true, msg: on ? tr('Updates kommen ab jetzt von selbst.') : tr('Updates nur noch, wenn du sie startest.') }; }
     if (what === 'emoji') {
       const ok = await (on ? emojikey.on() : emojikey.off());
-      if (on && ok === false) { cfg.emoji = false; save(); send(); return { ok: false, msg: 'Das Kürzel ließ sich nicht einrichten. Details stehen im Protokoll.' }; }
+      if (on && ok === false) { cfg.emoji = false; save(); send(); return { ok: false, msg: tr('Das Kürzel ließ sich nicht einrichten. Details stehen im Protokoll.') }; }
       send();
-      if (!on) return { ok: true, msg: 'Aus. Meta + . öffnet wieder die Auswahl deiner Oberfläche.' };
+      if (!on) return { ok: true, msg: tr('Aus. Meta + . öffnet wieder die Auswahl deiner Oberfläche.') };
       if (desk.kde()) startEmoji();
       // Die Erlaubnis für Tastatureingaben gleich jetzt einholen, nicht erst beim ersten Emoji.
       if (emojikey.info().grant) {
         try { if (desk.kde()) await require('./inject').keeper(BASE).open(); else await require('./inject').portal(BASE, []); log('Portal-Freigabe für Emoji erteilt'); }
-        catch (e) { log('Portal-Freigabe:', e.message); return { ok: true, warn: true, msg: 'Läuft, aber ohne Erlaubnis für Tastatureingaben landet das Emoji nur in der Zwischenablage.' }; }
+        catch (e) { log('Portal-Freigabe:', e.message); return { ok: true, warn: true, msg: tr('Läuft, aber ohne Erlaubnis für Tastatureingaben landet das Emoji nur in der Zwischenablage.') }; }
       }
-      return { ok: true, msg: 'Läuft. Drück Meta + . in einem Textfeld.' };
+      return { ok: true, msg: tr('Läuft. Drück Meta + . in einem Textfeld.') };
     }
     if (what === 'clip') {
       const ok = await (on ? comfort.startClip() : comfort.clipOff());
       if (on && ok === false) { cfg.clip = false; save(); send(); return { ok: false, msg: comfort.clipInfo().how }; }
-      send(); return { ok: true, msg: on ? 'Läuft. Kopiertes gilt jetzt überall.' : 'Aus. Markieren und Mittelklick wie vorher.' };
+      send(); return { ok: true, msg: on ? tr('Läuft. Kopiertes gilt jetzt überall.') : tr('Aus. Markieren und Mittelklick wie vorher.') };
     }
     if (what === 'tray') setTray();
     if (what === 'original' && on) fetchIcons();
     integ(); send();
     return { ok: true, msg: {
-      menu: on ? 'Die Apps stehen im Startmenü.' : 'Die Apps sind aus dem Startmenü raus.',
-      tray: on ? 'tapeo bleibt nach dem Schließen neben der Uhr.' : 'tapeo endet mit dem Fenster.',
-      autostart: on ? 'tapeo startet beim Anmelden im Hintergrund.' : 'Kein Start mehr beim Anmelden.',
-      original: on ? 'Original-Symbole werden geholt …' : 'Tapsi-Symbole sind zurück.',
+      menu: on ? tr('Die Apps stehen im Startmenü.') : tr('Die Apps sind aus dem Startmenü raus.'),
+      tray: on ? tr('tapeo bleibt nach dem Schließen neben der Uhr.') : tr('tapeo endet mit dem Fenster.'),
+      autostart: on ? tr('tapeo startet beim Anmelden im Hintergrund.') : tr('Kein Start mehr beim Anmelden.'),
+      original: on ? tr('Original-Symbole werden geholt …') : tr('Tapsi-Symbole sind zurück.'),
     }[what] };
   });
   // Links aus dem Launcher (Erklärungen auf tapaint.app) im Standardbrowser, nur eigene Seiten.
+  // Sprache der Oberfläche ('' = wie das System). Gilt sofort im Launcher; Starter, Infobereich und neu gestartete Apps ziehen nach.
+  ipcMain.handle('lang', (_e, l) => {
+    l = i18n.CODES.includes(l) ? l : '';
+    cfg.lang = l || undefined; save(); i18n.setLang(l);
+    if (tray) { tray.destroy(); tray = null; } setTray(); integ(); send();
+    return { ok: true, msg: tr('Sprache: {0}', (i18n.LANGS.find(x => x[0] === i18n.lang) || [, i18n.lang])[1]) };
+  });
   ipcMain.handle('ext', (_e, u) => { if (/^https:\/\/tapaint\.app\/[\w\-./#?=]*$/.test(String(u))) shell.openExternal(u); });
   // Office-Dateien mit Office-Symbol im Dateimanager (fileicons.js): Original-Symbol, wenn geholt, sonst Tapsi.
   const fileIconOf = a => fs.existsSync(ownIcon(a)) ? ownIcon(a) : (integrate.iconFile(a) || path.join(ICONS, 'web.png'));
   const fileIcons = list => require('./fileicons').apply(list, fileIconOf);
   ipcMain.handle('fileicons', (_e, list) => {
     if (!Array.isArray(list)) return;
-    let r; try { r = fileIcons(list.filter(a => ['word', 'excel', 'powerpoint'].includes(a))); } catch (e) { r = { ok: false, msg: 'Ging nicht: ' + e.message }; }
+    let r; try { r = fileIcons(list.filter(a => ['word', 'excel', 'powerpoint'].includes(a))); } catch (e) { r = { ok: false, msg: tr('Ging nicht: {0}', e.message) }; }
     send(); return r;
   });
   // Anwendungs-ID (Client) der eigenen App-Registrierung bei Microsoft, solange keine fest eingebaut ist.
   ipcMain.handle('msclient', async (_e, id) => {
     id = String(id || '').trim();
-    if (id && !od.GUID.test(id)) return { ok: false, msg: 'Das sieht nicht wie eine Anwendungs-ID aus (Form 1a2b3c4d-…-…).' };
+    if (id && !od.GUID.test(id)) return { ok: false, msg: tr('Das sieht nicht wie eine Anwendungs-ID aus (Form 1a2b3c4d-…-…).') };
     cfg.msClientId = id || undefined; save();
     try { fs.unlinkSync(path.join(BASE, 'onedrive.bin')); } catch {}
-    if (!id) { try { require('./mimedefault').off(BASE); } catch {} send(); return { ok: true, msg: 'Anwendungs-ID entfernt.' }; }
+    if (!id) { try { require('./mimedefault').off(BASE); } catch {} send(); return { ok: true, msg: tr('Anwendungs-ID entfernt.') }; }
     integ();
-    let r; try { r = require('./mimedefault').on(BASE); } catch (e) { r = { ok: false, msg: 'Gespeichert, aber Verknüpfen ging nicht: ' + e.message }; }
-    send(); return r.ok ? { ok: true, msg: 'Gespeichert. Doppelklick auf eine Word-, Excel- oder PowerPoint-Datei öffnet sie jetzt in tapeo.' } : r;
+    let r; try { r = require('./mimedefault').on(BASE); } catch (e) { r = { ok: false, msg: tr('Gespeichert, aber Verknüpfen ging nicht: {0}', e.message) }; }
+    send(); return r.ok ? { ok: true, msg: tr('Gespeichert. Doppelklick auf eine Word-, Excel- oder PowerPoint-Datei öffnet sie jetzt in tapeo.') } : r;
   });
   // Programme und Updates.
   ipcMain.handle('upd-check', () => upd.check(cfg.autoUpdate));
@@ -806,7 +818,7 @@ async function runLauncher() {
     const a = APPS.find(x => x.id === id); if (!a) return;
     cfg.desktop = cfg.desktop.filter(x => x !== id); if (on) cfg.desktop.push(id);
     save(); integ(); send();
-    return { ok: true, msg: on ? `${a.name} liegt jetzt auf dem Desktop.` : `${a.name} ist vom Desktop weg.` };
+    return { ok: true, msg: on ? tr('{0} liegt jetzt auf dem Desktop.', a.name) : tr('{0} ist vom Desktop weg.', a.name) };
   });
 
   if (!process.argv.includes('--hidden') || !cfg.tray || !trayCan) create();
@@ -822,7 +834,7 @@ async function runLauncher() {
     send();
     if (r.user) return; // von Hand umgestellt: nur die Karte im Launcher auffrischen
     // Ging es automatisch schief, einmal je Stunde Bescheid geben (sonst still, wie unter Windows).
-    if (!r.ok && !r.skip && Date.now() - soundTold > 3600e3 && Notification.isSupported()) { soundTold = Date.now(); new Notification({ title: 'Ton ließ sich nicht neu verbinden', body: r.msg, icon: iconOf('tapeo') }).show(); }
+    if (!r.ok && !r.skip && Date.now() - soundTold > 3600e3 && Notification.isSupported()) { soundTold = Date.now(); new Notification({ title: tr('Ton ließ sich nicht neu verbinden'), body: r.msg, icon: iconOf('tapeo') }).show(); }
   } }).catch(e => log('Ton:', e.message));
   if (cfg.sound) startSound();
   try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); }); } catch {}
@@ -889,7 +901,7 @@ async function runEmoji() {
   let busy = false;
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
-  ipcMain.handle('emoji-data', () => ({ groups: data.groups, list: data.list, recent }));
+  ipcMain.handle('emoji-data', () => ({ groups: data.groups, list: data.list, recent, ...i18n.emojiPack() }));
   ipcMain.on('emoji-ready', () => { win.show(); win.focus(); });
   // Immer hart beenden: ein hängender Rest-Prozess hielt die Einzelinstanz, und Meta + . ging danach nie wieder.
   const bye = () => { log('Emoji-Fenster zu'); setTimeout(() => app.exit(0), 50); };
@@ -910,7 +922,7 @@ async function runEmoji() {
     log('Emoji', how);
     if (process.env.TAPEO_TEST_EMOJI_OUT) fs.writeFileSync(process.env.TAPEO_TEST_EMOJI_OUT, JSON.stringify({ ch, how, clip: await clipboard.readText() }));
     if (how === 'clipboard' && Notification.isSupported() && !process.env.TAPEO_TEST_EMOJI_OUT) {
-      new Notification({ title: ch + ' kopiert', body: 'Mit Strg+V einfügen. Direkt einfügen braucht die Erlaubnis für Tastatureingaben.', icon: iconOf('tapeo') }).show();
+      new Notification({ title: tr('{0} kopiert', ch), body: tr('Mit Strg+V einfügen. Direkt einfügen braucht die Erlaubnis für Tastatureingaben.'), icon: iconOf('tapeo') }).show();
       await new Promise(ok => setTimeout(ok, 400));
     }
     // Angepinnt: offen bleiben und wieder zeigen, ohne den Fokus zu nehmen.
