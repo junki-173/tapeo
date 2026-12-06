@@ -307,5 +307,8 @@
  "Original-Symbole von Microsoft Office": "Microsoft Office 原始图标",
  "So, wie du Word, Excel und Co. kennst. Tapeo liefert sie nicht mit: dein Rechner holt sie in ein paar Sekunden bei Microsoft.": "就是你熟悉的 Word、Excel 等的样子。Tapeo 不附带这些图标：你的电脑会在几秒内从 Microsoft 获取。",
  "Das lässt sich später jederzeit umstellen.": "之后随时可以更改。",
- "Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.": "Tapeo 会以 Tapsi 的形象留在时钟旁的系统托盘中。你可以从那里启动应用并退出 Tapeo。"
+ "Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.": "Tapeo 会以 Tapsi 的形象留在时钟旁的系统托盘中。你可以从那里启动应用并退出 Tapeo。",
+ "weil das Profil nach dem Standby ausgewichen war": "因为待机后配置文件被切换了",
+ "Ton zurück auf dem gewohnten Ausgang.": "声音已恢复到常用输出。",
+ "Zurückstellen hat nicht ganz geklappt. Details stehen im Protokoll.": "切换回去未完全成功。详情见日志。"
 }

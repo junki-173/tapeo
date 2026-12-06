@@ -307,5 +307,8 @@
  "Original-Symbole von Microsoft Office": "Original Microsoft Office icons",
  "So, wie du Word, Excel und Co. kennst. Tapeo liefert sie nicht mit: dein Rechner holt sie in ein paar Sekunden bei Microsoft.": "The way you know Word, Excel and co. Tapeo doesn't ship them: your computer fetches them from Microsoft in a few seconds.",
  "Das lässt sich später jederzeit umstellen.": "You can change this at any time later.",
- "Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.": "Tapeo stays as Tapsi in the system tray next to the clock. From there you start the apps and quit Tapeo."
+ "Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.": "Tapeo stays as Tapsi in the system tray next to the clock. From there you start the apps and quit Tapeo.",
+ "weil das Profil nach dem Standby ausgewichen war": "because the profile had switched away after standby",
+ "Ton zurück auf dem gewohnten Ausgang.": "Sound is back on the usual output.",
+ "Zurückstellen hat nicht ganz geklappt. Details stehen im Protokoll.": "Switching back didn't fully work. Details are in the log."
 }
