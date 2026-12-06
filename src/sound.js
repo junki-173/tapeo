@@ -146,17 +146,25 @@ function altProfile(card) {
 // ---------- Verlauf (Seb, 28.11.2026: „die gesammelte Statistik“ finde ich gut) ----------
 // Jede Reparatur mit Zeit, Grund und Ergebnis in <BASE>/sound.json (höchstens 200), damit auf der Karte steht,
 // welcher Auslöser wie oft gegriffen hat, auch über Neustarts hinweg. why 'user' = jemand hat selbst umgestellt.
-let base = null, log200 = [];
+// home: der Stammausgang { card, prof, sink, alsa } – Karte und Profil, auf denen der Ton zuletzt gewollt lief
+// (siehe „Stammausgang“ weiter unten). Steht mit in sound.json, damit er Neustarts übersteht.
+let base = null, log200 = [], home = null;
 const histFile = () => base && path.join(base, 'sound.json');
 const diagDir = () => base && path.join(base, 'sound-diag');
 function init(o = {}) {
-  if (o.base && o.base !== base) { base = o.base; try { const j = JSON.parse(fs.readFileSync(histFile(), 'utf8')); log200 = Array.isArray(j.log) ? j.log : []; } catch { log200 = []; } }
+  if (o.base && o.base !== base) {
+    base = o.base;
+    try { const j = JSON.parse(fs.readFileSync(histFile(), 'utf8')); log200 = Array.isArray(j.log) ? j.log : []; home = j.home && j.home.card && j.home.prof ? j.home : null; } catch { log200 = []; home = null; }
+  }
   if (o.env) childEnv = o.env;
+}
+function saveState() {
+  if (!histFile()) return;
+  try { fs.mkdirSync(base, { recursive: true }); const tmp = histFile() + '.' + process.pid; fs.writeFileSync(tmp, JSON.stringify({ log: log200, home })); fs.renameSync(tmp, histFile()); } catch (err) { log('Ton: Verlauf', err.message); }
 }
 function remember(e) {
   log200.push(e); if (log200.length > 200) log200 = log200.slice(-200);
-  if (!histFile()) return;
-  try { fs.mkdirSync(base, { recursive: true }); const tmp = histFile() + '.' + process.pid; fs.writeFileSync(tmp, JSON.stringify({ log: log200 })); fs.renameSync(tmp, histFile()); } catch (err) { log('Ton: Verlauf', err.message); }
+  saveState();
 }
 
 // ---------- Momentaufnahmen und Aufzeichnungen ----------
@@ -248,7 +256,8 @@ function snapSoon(ms = SNAP_DEBOUNCE) {
 }
 const stamp = t => { const d = new Date(t), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + '-' + z(d.getMinutes()) + '-' + z(d.getSeconds()); };
 const KIND = { user: 'von Hand umgestellt (Profil hin und zurück)', 'tapeo-manual': 'tapeo hat neu verbunden (Knopf)', 'tapeo-journal': 'tapeo hat neu verbunden (Meldung im Journal)',
-  'tapeo-stuck': 'tapeo hat neu verbunden (Programm kam nicht durch)', 'tapeo-stall': 'tapeo hat neu verbunden (Soundkarte stand)' };
+  'tapeo-stuck': 'tapeo hat neu verbunden (Programm kam nicht durch)', 'tapeo-stall': 'tapeo hat neu verbunden (Soundkarte stand)',
+  'tapeo-home': 'tapeo hat die Karte zurück auf den Stammausgang gestellt (Profil war ausgewichen)' };
 async function writeDiag(kind, before, after, note) {
   const dir = diagDir(); if (!dir) return null;
   const jr = await run('journalctl', ['--user', '-u', 'wireplumber', '-u', 'pipewire', '-u', 'pipewire-pulse', '--since', '-15min', '--no-pager', '-o', 'short-iso'], 6000);
@@ -319,6 +328,109 @@ async function reconnect(why, { auto = false } = {}) {
   return busy;
 }
 
+// ---------- Stammausgang (Seb, 06.12.2026: „es geht in Windows auch automatisch“) ----------
+// Zweites Fehlerbild, ohne hängendes Programm: Geht der Monitor in Standby, meldet er sein Audio ab (ELD ungültig), das
+// Profil wird unverfügbar und WirePlumber weicht auf ein anderes aus (bei Seb „HDMI“ = DisplayPort → „HDMI 2“). Wacht der
+// Monitor auf, schaltet niemand zurück: Ausgang RUNNING, Firefox verbunden, nur der Ton geht an einen Eingang des
+// Monitors, den er gerade nicht zeigt. Snapshots 06.12.2026 21:09 (kaputt: Profil output:hdmi-stereo-extra1, Standard
+// …hdmi-stereo-extra1) und 21:10 (heil, von Hand zurückgestellt: output:hdmi-stereo). Windows merkt sich das gewählte
+// Gerät und kehrt dahin zurück; tapeo jetzt auch:
+//   – Stammausgang = Karte + Profil, auf dem der Ton über den Monitor läuft. Gelernt beim ersten Mal und immer dann, wenn
+//     jemand das Profil selbst umstellt (Plasma), nie, wenn es ausgewichen ist.
+//   – Ausgewichen = von außen umgestellt, während das alte Profil unverfügbar war, ein Monitor gerade weg/wieder da war
+//     (ELD, ±HOME_ELD) oder kurz nach dem Standby (HOME_RESUME).
+//   – Steht die Karte auf einem anderen Profil, ist der Stammausgang wieder verfügbar und zeigt der Standard-Ausgang (oder
+//     der eingestellte, falls der verschwunden ist) auf diese Karte, stellt tapeo zurück und setzt den Standard-Ausgang.
+//     Wer bewusst das Headset gewählt hat, bleibt unberührt.
+const HOME_ELD = envMs('TAPEO_TEST_SOUND_HOMEELD', 15000);
+const HOME_RESUME = envMs('TAPEO_TEST_SOUND_HOMERES', 60000);
+const HOME_SETTLE = envMs('TAPEO_TEST_SOUND_HOMESET', 4000);
+// away: Profil, auf das die Karte ausgewichen ist (nur dieses wird zurückgestellt, nie ein selbst gewähltes)
+let eldAt = 0, resumedAt = 0, pendingUser = null, away = null;
+const cardSinkPrefix = cardName => 'alsa_output.' + String(cardName).replace(/^alsa_card\./, '') + '.';
+const onCard = (sink, cardName) => !!sink && (sink.props ? sink.props['device.name'] === cardName : false);
+function learnHome(st) {
+  const c = st.card, nm = st.name;
+  if (!c || !c.active || c.active === 'off' || /pro-audio/.test(c.active)) return;
+  const alsa = st.sink && st.sink.props['alsa.card'];
+  if (!home || home.card !== c.name) {
+    home = { card: c.name, prof: c.active, sink: nm, alsa };
+    log('Ton: Stammausgang', c.active, '(' + nm + ')'); saveState(); return;
+  }
+  if (c.active === home.prof && (home.sink !== nm || home.alsa !== alsa)) { home.sink = nm; home.alsa = alsa; saveState(); }
+}
+// Ist gerade etwas zurückzustellen? Liefert, was zu tun ist, oder null.
+async function homeNeed() {
+  if (!home || !hasPactl()) return null;
+  const [c, s, def, conf] = await Promise.all([pactl(['list', 'cards']), pactl(['list', 'sinks']), defaultSinkName(), configuredSink()]);
+  if (!c.ok || !s.ok) return null;
+  const card = parseCards(c.out).find(x => x.name === home.card); if (!card) return null;
+  const sinks = parseSinks(s.out), names = sinks.map(x => x.name), pre = cardSinkPrefix(home.card);
+  const mine = n => !!n && (n.startsWith(pre) || onCard(sinks.find(x => x.name === n), home.card));
+  // Gehört der Ton gerade auf diese Karte? Standard-Ausgang dort (oder keiner), oder der eingestellte zeigt dorthin.
+  const wants = mine(def) || !def || !names.includes(def) || mine(conf);
+  if (!wants) return null;
+  if (card.active !== home.prof) {
+    if (away !== card.active) return null; // nicht als ausgewichen erkannt (z. B. gerade selbst umgestellt): nichts
+    const hp = card.profiles.find(p => p.name === home.prof);
+    if (!hp || !hp.available) return null; // Monitor schläft noch: später
+    return { card, from: card.active, def, conf };
+  }
+  // Profil stimmt, aber der Standard-Ausgang zeigt auf einen verschwundenen Ausgang dieser Karte
+  const hs = home.sink && names.includes(home.sink) ? home.sink : null;
+  if (hs && def !== hs && (mine(def) || !names.includes(def) || (mine(conf) && conf !== hs && !names.includes(conf)))) return { card, from: null, def, conf };
+  return null;
+}
+// Eingestellter Standard-Ausgang (WirePlumber-Metadaten), auch wenn es ihn gerade nicht gibt; ohne pw-metadata: null
+async function configuredSink() {
+  const r = await run('pw-metadata', ['0', 'default.configured.audio.sink'], 3000, 1 << 20);
+  const m = r.ok && r.out.match(/"name"\s*:\s*"([^"]+)"/);
+  return m ? m[1] : null;
+}
+async function restoreHome(need) {
+  if (busy) return busy;
+  busy = (async () => {
+    const h = { ...home }, before = lastSnap || await snapNow().catch(() => null);
+    ownUntil = Infinity;
+    let ok = true;
+    if (need.from) {
+      log('Ton: Profil war ausgewichen (' + need.from + '), zurück auf den Stammausgang', h.prof);
+      const a = await pactl(['set-card-profile', h.card, h.prof]);
+      if (!a.ok) { log('Ton: Zurückstellen ging nicht:', a.err.trim()); ok = false; }
+    } else log('Ton: Standard-Ausgang zeigte ins Leere (' + (need.def || '–') + '), zurück auf', h.sink);
+    // Ausgang abwarten; heißt er anders als gemerkt (anderes System), den ersten Ausgang der Karte nehmen
+    let target = null;
+    for (let i = 0; ok && i < 25 && !target; i++) {
+      const s = await pactl(['list', 'sinks']);
+      const ks = s.ok ? parseSinks(s.out) : [];
+      target = (ks.find(x => x.name === h.sink) || ks.find(x => onCard(x, h.card) || x.name.startsWith(cardSinkPrefix(h.card))) || {}).name || null;
+      if (!target) await wait(150);
+    }
+    if (target) {
+      const def = await defaultSinkName();
+      if (def !== target) { const d = await pactl(['set-default-sink', target]); log('Ton: Standard-Ausgang', target, d.ok ? 'ok' : d.err.trim()); }
+      // Ströme, die noch woanders auf dieser Karte hängen, mitnehmen (WirePlumber tut das meist selbst)
+      const [si, sk] = await Promise.all([pactl(['list', 'sink-inputs']), pactl(['list', 'sinks'])]);
+      const ks = sk.ok ? parseSinks(sk.out) : [], tIdx = (ks.find(x => x.name === target) || {}).index;
+      const other = new Set(ks.filter(x => x.name !== target && (onCard(x, h.card) || x.name.startsWith(cardSinkPrefix(h.card)))).map(x => String(x.index)));
+      if (si.ok && tIdx != null) for (const x of parseInputs(si.out)) if (other.has(String(x.f.Sink))) await pactl(['move-sink-input', String(x.index), target]);
+    }
+    const now = await current();
+    ok = ok && !!target && now.ok && now.card && now.card.active === h.prof && now.name === target;
+    if (ok && home) { home.sink = target; saveState(); }
+    if (ok) away = null;
+    ownUntil = quietUntil = Date.now() + QUIET_AFTER;
+    if (track && now.ok && now.card && now.card.name === track.name) track.prof = now.card.active;
+    try { await refreshWatched(); if (watched) eldPrev = eldState(watched.card); } catch {}
+    remember({ at: Date.now(), why: 'home', ok: !!ok });
+    log('Ton:', ok ? 'zurück auf dem Stammausgang' : 'Zurückstellen unvollständig', JSON.stringify({ profile: now.ok && now.card && now.card.active, sink: now.ok && now.name }));
+    setTimeout(async () => { const after = await snapNow().catch(() => null); await writeDiag('tapeo-home', before, after, (need.from || '–') + ' → ' + h.prof); }, AFTER_WAIT);
+    return ok ? { ok: true, msg: tr('Ton zurück auf dem gewohnten Ausgang.') } : { ok: false, msg: tr('Zurückstellen hat nicht ganz geklappt. Details stehen im Protokoll.') };
+  })().finally(() => { busy = null; if (ownUntil === Infinity) ownUntil = Date.now() + QUIET_AFTER; });
+  return busy;
+}
+const homeSoon = (ms = 1500) => { if (enabled && home) soonEarly('homeQ', ms, () => schedule('home', 0)); };
+
 // Automatisch: nur mit Schalter, nur über den Monitor, mit Rate-Grenze und Rückzug je Grund.
 let enabled = false, onDone = () => {};
 const timers = {}, logged = {}, tries = {};
@@ -332,6 +444,9 @@ function schedule(why, ms) {
     while (history.length && t - history[0] > 3600e3) history.shift();
     if (busy) return;
     const quiet = (k, ...m) => { if (t - (logged[k] || 0) > 60000) { logged[k] = t; log(...m); } };
+    // Stammausgang: erst nachsehen, ob überhaupt etwas zu tun ist (läuft regelmäßig, darf nichts protokollieren)
+    let need = null;
+    if (why === 'home') { if (flip || pendingUser) return; need = await homeNeed(); if (!need || busy) return; }
     // Jemand stellt gerade selbst um: nicht dazwischenschalten.
     if (flip) return log('Ton: kein neues Verbinden (' + why + '), es wird gerade von Hand umgestellt');
     // Journal-Meldung rund um einen Profilwechsel (das Karten-Ereignis kann nach der Meldung ankommen): dessen Folge.
@@ -341,11 +456,11 @@ function schedule(why, ms) {
     const tc = tries[why] || (tries[why] = { n: 0, last: 0 });
     if (t - tc.last > BACKOFF) tc.n = 0;
     if (why !== 'stall' && tc.n >= TRIES) return quiet('back-' + why, 'Ton: kein neues Verbinden (' + why + '), hat eben', TRIES, 'Mal nicht geholfen');
-    const st = await current();
-    if (!st.ok || !st.hdmi) return;
+    if (why !== 'home') { const st = await current(); if (!st.ok || !st.hdmi) return; }
     history.push(t); tc.n++; tc.last = t;
     if (why === 'stall') stallTries++;
-    const r = await reconnect(why, { auto: true });
+    const r = why === 'home' ? await restoreHome(need) : await reconnect(why, { auto: true });
+    if (why === 'home' && r.ok) tc.n = 0; // gelungenes Zurückstellen ist kein „hat nicht geholfen“ (Monitor kann öfter schlafen)
     onDone(r, why);
   });
 }
@@ -378,6 +493,7 @@ function setTrack(st) {
   Object.assign(track, { alsa: p['alsa.card'], dev: p['alsa.device'] });
   if (!sub && !busy) track.prof = st.card.active; // mit Ereignissen ändert nur cardEvent das Profil (sonst ginge ein Umstellen unter)
   hdmiAt = Date.now();
+  if (!busy && !pendingUser) learnHome(st);
 }
 async function refreshWatched() {
   const st = await current();
@@ -387,13 +503,16 @@ async function refreshWatched() {
   info.cur = st.ok && st.sink ? { hdmi: !!st.hdmi, desc: st.sink.desc || st.name } : null;
   return watched;
 }
+// Auch ohne Ton über den Monitor (Profil ausgewichen oder aus, Standard-Ausgang woanders) die Karte des Stammausgangs.
 function eldTick() {
-  if (!watched || watched.card == null) { eldPrev = null; return; }
-  const now = eldState(watched.card);
+  const cardNo = watched && watched.card != null ? watched.card : home && home.alsa != null ? home.alsa : null;
+  if (cardNo == null) { eldPrev = null; return; }
+  const now = eldState(cardNo);
   if (eldPrev) for (const [k, v] of Object.entries(now)) if (eldPrev[k] !== v) {
-    // Nur festhalten (kein Neuverbinden): Monitor an/aus ist kein Fehler.
+    // Monitor an/aus ist kein Fehler (kein Neuverbinden); kommt er wieder, nachsehen, ob das Profil ausgewichen ist.
     log('Ton: Monitor ' + (v === 'off' ? 'weg' : 'wieder da') + ' (' + k + (v === 'off' ? '' : ': ' + v) + ')');
-    if (v !== 'off') snapSoon(3000);
+    eldAt = Date.now();
+    if (v !== 'off') { snapSoon(3000); homeSoon(2000); }
   }
   eldPrev = now;
 }
@@ -477,6 +596,26 @@ async function cardEvent() {
   const prev = track.prof; track.prof = p;
   quietUntil = t + QUIET_AFTER; profAt = t;
   if (busy || t < ownUntil) return;
+  // Ausgewichen oder selbst umgestellt? (siehe „Stammausgang“)
+  eldTick();
+  const pv = (c.profiles || []).find(x => x.name === prev);
+  const forced = (pv && !pv.available) || t - eldAt < HOME_ELD || t - resumedAt < HOME_RESUME;
+  if (forced) {
+    log('Ton: Profil ausgewichen:', prev, '→', p, pv && !pv.available ? '(' + prev + ' nicht verfügbar)' : '(Monitor/Standby)');
+    if (home && home.card === c.name) { away = p !== home.prof ? p : null; if (away) homeSoon(1500); }
+    return;
+  }
+  // Selbst umgestellt: neuer Stammausgang, sobald klar ist, dass nicht doch gleich ein Monitor weg/wieder da war
+  if (home && home.card === c.name && p !== 'off' && !/pro-audio/.test(p)) {
+    const pu = pendingUser = { prof: p, at: t };
+    setTimeout(() => {
+      if (pendingUser !== pu) return;
+      pendingUser = null; eldTick();
+      if (Math.abs(eldAt - pu.at) < HOME_ELD) { log('Ton: Umstellen auf', pu.prof, 'fiel mit Monitor weg/wieder da zusammen, Stammausgang bleibt', home.prof); homeSoon(500); return; }
+      away = null;
+      if (home.prof !== pu.prof) { home.prof = pu.prof; home.sink = null; saveState(); log('Ton: neuer Stammausgang (selbst umgestellt):', pu.prof); refreshWatched().catch(() => {}); }
+    }, HOME_SETTLE);
+  }
   // Von außen umgestellt: geplantes eigenes Neuverbinden fällt weg (der Zustand ändert sich ohnehin gerade).
   for (const k of ['journal', 'stuck', 'stall', 'stuckCheck']) if (timers[k]) { clearTimeout(timers[k]); delete timers[k]; if (k !== 'stuckCheck') log('Ton: geplantes Neuverbinden (' + k + ') entfällt, Profil wurde von außen umgestellt'); }
   stuckSince = {};
@@ -518,12 +657,20 @@ async function start({ env, done, base: b } = {}) {
   eldPrev = watched ? eldState(watched.card) : null;
   let n = 0;
   // Ausgang nachsehen: nach Ereignissen (pactl subscribe), sonst alle WATCH_EVERY; ohne Ereignisse alle 5 Durchgänge.
-  clearInterval(eldTimer); eldTimer = setInterval(async () => { n++; if (!busy && (sub ? n * ELD_EVERY % WATCH_EVERY < ELD_EVERY : n % 5 === 0)) await refreshWatched().catch(() => {}); eldTick(); }, ELD_EVERY);
+  clearInterval(eldTimer); eldTimer = setInterval(async () => { n++; if (!busy && (sub ? n * ELD_EVERY % WATCH_EVERY < ELD_EVERY : n % 5 === 0)) { await refreshWatched().catch(() => {}); homeSoon(0); } eldTick(); }, ELD_EVERY);
   clearInterval(stallTimer); stallTimer = setInterval(() => { stallTick().catch(() => {}); }, STALL_EVERY);
   clearInterval(snapTimer); snapTimer = setInterval(() => { if (watched && Date.now() - snapAt >= SNAP_EVERY - 50) takeSnap(); }, Math.min(SNAP_EVERY, 60000));
   startJournal();
   startSub();
   if (watched) snapSoon(2000);
+  // Steht die Karte schon beim Start nicht auf dem Stammausgang (z. B. Standby vor dem Start), gilt sie als ausgewichen.
+  if (home) {
+    const r = await pactl(['list', 'cards']);
+    const c = r.ok && parseCards(r.out).find(x => x.name === home.card);
+    away = c && c.active && c.active !== home.prof ? c.active : null;
+    if (away) log('Ton: Karte steht nicht auf dem Stammausgang (' + away + ' statt ' + home.prof + ')');
+  }
+  homeSoon(3000);
   log('Ton: beobachte', watched ? watched.desc + ' (Karte ' + watched.card + ', Gerät ' + watched.dev + ')' : 'nichts (Ton läuft nicht über den Monitor)');
 }
 function stop() {
@@ -531,15 +678,15 @@ function stop() {
   clearInterval(eldTimer); clearInterval(stallTimer); clearInterval(snapTimer); eldTimer = stallTimer = snapTimer = null;
   for (const k of Object.keys(timers)) { clearTimeout(timers[k]); delete timers[k]; }
   for (const k of ['journal', 'sub']) { const p = k === 'journal' ? journal : sub; if (k === 'journal') journal = null; else sub = null; if (p) { try { p.kill(); } catch {} } }
-  flip = null; stuckSince = {};
+  flip = null; stuckSince = {}; pendingUser = null; away = null;
 }
 // Nach dem Standby nur hinsehen (kein Neuverbinden): Ausgang neu bestimmen und einen frischen Stand merken.
-const resumed = () => { if (enabled) soon('resume', 5000, () => refreshWatched().then(w => { if (w) snapSoon(0); })); };
+const resumed = () => { resumedAt = Date.now(); if (enabled) { soon('resume', 5000, () => refreshWatched().then(w => { if (w) snapSoon(0); })); homeSoon(8000); } };
 // Für die Anzeige im Launcher: aktuellen Ausgang nachsehen (höchstens alle 5 s).
 let peekAt = 0;
 async function peek() { if (Date.now() - peekAt < 5000 || busy) return; peekAt = Date.now(); try { await refreshWatched(); } catch {} }
 
-const WHY = { journal: N('weil PipeWire ein Programm nicht verbinden konnte'), stuck: N('weil ein Programm nicht durchkam'), stall: N('weil die Soundkarte stand'), manual: N('von Hand'),
+const WHY = { home: N('weil das Profil nach dem Standby ausgewichen war'), journal: N('weil PipeWire ein Programm nicht verbinden konnte'), stuck: N('weil ein Programm nicht durchkam'), stall: N('weil die Soundkarte stand'), manual: N('von Hand'),
   resume: N('nach dem Standby'), login: N('nach dem Anmelden'), monitor: N('als der Monitor wieder anging') }; // die letzten drei: ältere Fassungen
 function view() {
   const can = hasPactl();

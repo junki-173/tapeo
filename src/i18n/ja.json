@@ -307,5 +307,8 @@
  "Original-Symbole von Microsoft Office": "Microsoft Office のオリジナルアイコン",
  "So, wie du Word, Excel und Co. kennst. Tapeo liefert sie nicht mit: dein Rechner holt sie in ein paar Sekunden bei Microsoft.": "見慣れた Word や Excel などのアイコンです。Tapeo は同梱していません。コンピューターが数秒で Microsoft から取得します。",
  "Das lässt sich später jederzeit umstellen.": "後からいつでも変更できます。",
- "Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.": "Tapeo は Tapsi の姿で時計の横のシステムトレイに残ります。そこからアプリを起動したり Tapeo を終了したりできます。"
+ "Tapeo bleibt als Tapsi im Infobereich neben der Uhr. Von dort startest du die Apps und beendest Tapeo.": "Tapeo は Tapsi の姿で時計の横のシステムトレイに残ります。そこからアプリを起動したり Tapeo を終了したりできます。",
+ "weil das Profil nach dem Standby ausgewichen war": "スタンバイ後にプロファイルが切り替わっていたため",
+ "Ton zurück auf dem gewohnten Ausgang.": "音声をいつもの出力に戻しました。",
+ "Zurückstellen hat nicht ganz geklappt. Details stehen im Protokoll.": "元に戻す操作が完全にはうまくいきませんでした。詳細はログにあります。"
 }

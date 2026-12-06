@@ -106,11 +106,13 @@ Card #4202
 \\t\\toutput:analog-stereo: Analoges Stereo-Ausgabe (sinks: 1, sources: 0, priority: 6500, available: yes)
 \\tActive Profile: output:analog-stereo+input:mono-fallback
 \`;
+// unavail: Profile, die gerade nicht verfügbar sind (Monitor im Standby)
+const cardsOut = cards.split('\\n').map(l => { const m = l.match(/^\\t\\t(\\S+): .*available: yes\\)$/); return m && (st.unavail || []).includes(m[1]) ? l.replace('available: yes)', 'available: no)') : l; }).join('\\n');
 const save = o => fs.writeFileSync(${JSON.stringify(st)}, JSON.stringify({ ...st, ...o }));
 if (st.failAll) { console.error('Connection failure: Connection refused'); process.exit(1); }
 if (a[0] === 'get-default-sink') console.log(def);
 else if (a[0] === 'list' && a[1] === 'sinks') console.log(sinks.map(s => s.txt).join('\\n'));
-else if (a[0] === 'list' && a[1] === 'cards') console.log(cards);
+else if (a[0] === 'list' && a[1] === 'cards') console.log(cardsOut);
 else if (a[0] === 'list' && a[1] === 'sink-inputs') {
   const sk = H ? HIDX : 9203;
   console.log(st.inputs.map(i => \`Sink Input #\${i.idx}
@@ -151,6 +153,12 @@ st.inputs.forEach((i, k) => { out.push({ id: 100 + k, type: 'PipeWire:Interface:
   for (const ch of [0, 1]) out.push({ id: 200 + k * 2 + ch, type: 'PipeWire:Interface:Link', info: { 'output-node-id': 100 + k, 'input-node-id': 69, state: i.corked === 'no' ? 'active' : 'paused', error: null } }); });
 console.log(JSON.stringify(out, null, 2));
 `, { mode: 0o755 });
+// pw-metadata: eingestellter Standard-Ausgang (bleibt, auch wenn es ihn gerade nicht gibt)
+fs.writeFileSync(path.join(dir, 'pw-metadata'), `#!/usr/bin/env node
+const st = JSON.parse(require('fs').readFileSync(${JSON.stringify(st)}, 'utf8'));
+console.log("Found \\"default\\" metadata 0");
+console.log("update: id:0 key:'default.configured.audio.sink' value:'" + JSON.stringify({ name: st.conf }) + "' type:'Spa:String:JSON'");
+`, { mode: 0o755 });
 const drm = path.join(dir, 'drm'); for (const [d, v] of [['card1-DP-1', 'connected'], ['card1-HDMI-A-1', 'connected'], ['card1-DVI-D-1', 'disconnected']]) { fs.mkdirSync(path.join(drm, d), { recursive: true }); fs.writeFileSync(path.join(drm, d, 'status'), v + '\n'); }
 // /proc/asound: Karte 0 mit zwei Monitor-Schnittstellen (DP eld#0.0, HDMI eld#0.4) und dem Ausgang pcm3p
 const eld = (on, type) => `monitor_present\t\t${on ? 1 : 0}\neld_valid\t\t${on ? 1 : 0}\n` + (on ? `monitor_name\t\tLS27D60xU\nconnection_type\t\t${type}\nproduct_id\t\t0x7617\n` : '');
@@ -165,7 +173,8 @@ const ticker = setInterval(() => { if (moving) { hw += 4800; pcmTick(); } }, 100
 process.env.PATH = dir + ':' + process.env.PATH;
 Object.assign(process.env, { TAPEO_TEST_ASOUND: asound, TAPEO_TEST_DRM: drm, TAPEO_TEST_SOUND_ELD: '100', TAPEO_TEST_SOUND_STALL: '300', TAPEO_TEST_SOUND_GAP: '1200',
   TAPEO_TEST_SOUND_MAXH: '40', TAPEO_TEST_SOUND_SWITCH: '50', TAPEO_TEST_SOUND_STUCK: '400', TAPEO_TEST_SOUND_QUIET: '700', TAPEO_TEST_SOUND_BACKOFF: '8000',
-  TAPEO_TEST_SOUND_FLIP: '4000', TAPEO_TEST_SOUND_AFTER: '200', TAPEO_TEST_SOUND_SNAPGAP: '200', TAPEO_TEST_SOUND_SNAPDEB: '100', TAPEO_TEST_SOUND_SNAPEVERY: '600000', TAPEO_TEST_SOUND_WATCH: '1000' });
+  TAPEO_TEST_SOUND_FLIP: '4000', TAPEO_TEST_SOUND_AFTER: '200', TAPEO_TEST_SOUND_SNAPGAP: '200', TAPEO_TEST_SOUND_SNAPDEB: '100', TAPEO_TEST_SOUND_SNAPEVERY: '600000', TAPEO_TEST_SOUND_WATCH: '1000',
+  TAPEO_TEST_SOUND_HOMEELD: '1500', TAPEO_TEST_SOUND_HOMERES: '1500', TAPEO_TEST_SOUND_HOMESET: '600' });
 const { execFileSync } = require('node:child_process');
 const sound = require('../src/sound');
 sound.init({ base: dir });
@@ -326,11 +335,58 @@ const until = async (n, ms = 12000) => { const t = Date.now(); while (tapeoDone(
   console.log('ok   eigenes Umschalten zählt nicht als „von Hand“');
 
   // Nur hin, nicht zurück (anderen Ausgang gewählt): kein „neu verbunden“
-  await wait(1500); user('output:hdmi-stereo-extra1'); await wait(5000);
+  await wait(1500); reset(); user('output:hdmi-stereo-extra1'); await wait(5000);
   assert.strictEqual(sound.view().user.n, u0 + 1, 'nur umgestellt, nicht zurück');
+  assert.strictEqual(switches().length, 0, 'selbst gewähltes HDMI 2 bleibt: ' + switches().join(' | '));
+  assert.strictEqual(state().profile, 'output:hdmi-stereo-extra1');
   user('output:hdmi-stereo'); await wait(1500);
   assert.strictEqual(sound.view().user.n, u0 + 1, 'Rückweg nach Ablauf des Fensters zählt nicht');
-  console.log('ok   nur umgestellt (nicht zurück): nicht gezählt');
+  console.log('ok   nur umgestellt (nicht zurück): nicht gezählt, tapeo stellt nicht zurück');
+
+  // Stammausgang (Snapshots 06.12.2026): Monitor schläft, DisplayPort-Profil unverfügbar, WirePlumber weicht auf HDMI 2
+  // aus und der Standard-Ausgang folgt. Solange der Monitor schläft: nichts. Wacht er auf: zurück auf HDMI.
+  const homeDone = async () => { for (let t = Date.now(); !done.includes('home') && Date.now() - t < 6000;) await wait(50); await wait(600); };
+  const H1 = 'alsa_output.pci-0000_05_00.1.hdmi-stereo', H2 = 'alsa_output.pci-0000_05_00.1.hdmi-stereo-extra1';
+  await wait(1500); done = []; reset();
+  assert.strictEqual(state().profile, 'output:hdmi-stereo');
+  setEld(false); setState({ unavail: ['output:hdmi-stereo'] }); ev("Event 'change' on card #50"); await wait(400);
+  user('output:hdmi-stereo-extra1'); setState({ conf: H2 }); ev("Event 'change' on server #4294967295");
+  await wait(2500);
+  assert.strictEqual(switches().length, 0, 'Monitor schläft: nichts umgeschaltet');
+  assert.strictEqual(sound.view().user.n, u0 + 1, 'Ausweichen zählt nicht als „selbst umgestellt“');
+  setEld(true); setState({ unavail: [] }); ev("Event 'change' on card #50");
+  await homeDone();
+  assert.deepStrictEqual(tapeoDone(), ['home'], 'zurückgestellt: ' + done.join(','));
+  assert.deepStrictEqual(switches(), ['set-card-profile alsa_card.pci-0000_05_00.1 output:hdmi-stereo'], 'genau ein Umschalten, kein Hin und Her');
+  assert.strictEqual(state().profile, 'output:hdmi-stereo');
+  assert.strictEqual(state().conf, H1, 'Standard-Ausgang wieder DisplayPort');
+  console.log('ok   Monitor-Standby, WirePlumber weicht auf HDMI 2 aus: nach dem Aufwachen zurück auf HDMI (wie Windows)');
+
+  // Dasselbe, aber der Standard-Ausgang fällt aufs Headset (eingestellt bleibt HDMI): auch zurück
+  await wait(1500); done = []; reset();
+  setEld(false); setState({ unavail: ['output:hdmi-stereo'] }); ev("Event 'change' on card #50"); await wait(400);
+  user('output:hdmi-stereo-extra1'); await wait(1500);
+  setEld(true); setState({ unavail: [] }); ev("Event 'change' on card #50");
+  await homeDone();
+  assert.deepStrictEqual(tapeoDone(), ['home']); assert.strictEqual(state().profile, 'output:hdmi-stereo');
+  console.log('ok   Standard-Ausgang war aufs Headset gefallen: ebenfalls zurück');
+
+  // tapeo startet im kaputten Zustand (genau Sebs Kaputt-Snapshot): Stammausgang steht in sound.json, wird zurückgestellt
+  await wait(1500); sound.stop(); done = []; reset();
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'sound.json'), 'utf8')).home.prof, 'output:hdmi-stereo', 'Stammausgang gespeichert');
+  setState({ profile: 'output:hdmi-stereo-extra1', conf: H2, gen: state().gen + 1 });
+  await sound.start({ base: dir, done: (res, why) => done.push(why) });
+  await homeDone();
+  assert.deepStrictEqual(tapeoDone(), ['home'], 'beim Start zurückgestellt: ' + done.join(','));
+  assert.strictEqual(state().profile, 'output:hdmi-stereo'); assert.strictEqual(state().conf, H1);
+  assert.ok(diags('tapeo-home').length >= 1, 'Aufzeichnung vorher/nachher');
+  console.log('ok   Start im Kaputt-Zustand (Snapshot 06.12.): zurück auf HDMI, Aufzeichnung geschrieben');
+
+  // Monitor schläft und wacht wieder auf, Profil bleibt: nichts
+  await wait(1500); done = []; reset();
+  setEld(false); await wait(400); setEld(true); await wait(2500);
+  assert.strictEqual(switches().length, 0); assert.deepStrictEqual(done, []);
+  console.log('ok   Monitor aus und an ohne Ausweichen: nichts');
 
   // Ton über das Headset: Automatik greift nicht ein
   await wait(1500); setState({ conf: 'alsa_output.usb-HP__Inc_HyperX_Cloud_III_Wireless_0000000000000000-00.analog-stereo' }); ev("Event 'change' on server #4294967295"); await wait(1200);
@@ -342,7 +398,7 @@ const until = async (n, ms = 12000) => { const t = Date.now(); while (tapeoDone(
   // Verlauf: Reparaturen mit Grund (getrennt von „selbst umgestellt“), auch nach dem Neuladen des Moduls
   const v = sound.view();
   assert.ok(v.stats && v.stats.n >= 10, 'Statistik: ' + JSON.stringify(v.stats));
-  for (const k of [/PipeWire ein Programm/, /nicht durchkam/, /Soundkarte stand/, /von Hand/]) assert.ok(v.stats.by.some(x => k.test(x.why)), 'Grund gezählt: ' + k);
+  for (const k of [/PipeWire ein Programm/, /nicht durchkam/, /Soundkarte stand/, /von Hand/, /ausgewichen/]) assert.ok(v.stats.by.some(x => k.test(x.why)), 'Grund gezählt: ' + k);
   assert.ok(!v.stats.by.some(x => /umgestellt/.test(x.why)), 'selbst umgestellt nicht unter tapeo');
   assert.ok(v.diag >= 1 && v.diag <= 12, 'höchstens 12 Aufzeichnungen: ' + v.diag);
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'sound.json'), 'utf8'));

@@ -24,7 +24,7 @@ FAQ: [tapaint.app/faq](https://tapaint.app/faq)
   - one clipboard (selecting no longer overwrites what you copied)
   - emoji with `Meta + .` that are inserted right away
   - snipping with `Meta + Shift + S`
-  - sound through the monitor (HDMI/DisplayPort) is reconnected when it goes silent
+  - sound through the monitor (HDMI/DisplayPort) is reconnected when it goes silent, and switched back to your usual output when the monitor wakes from standby
   - the desktop folder called `Desktop`
 - **Updates** for itself and for tapaint, from the launcher.
 - **Languages:** English, Deutsch, Français, Español, 中文, 日本語, Русский (follows the system, can be changed in
