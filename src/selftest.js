@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const desk = require('./desktop');
 
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
@@ -112,11 +112,22 @@ async function run({ only, cfg, base }) {
       await wait(1500);
       const pat = f === 'emoji' ? '--emoji' : path.basename((q.cmd.match(/^"([^"]*)"|^(\S+)/) || [])[1] || (q.cmd.match(/^(\S+)/) || [])[1] || '');
       // Engmaschig und lange nachsehen: ein kalter Start (Electron, Spectacle) braucht in CI mehrere Sekunden.
-      const seen = async n => { for (let i = 0; i < n; i++) { await wait(100); if ((await sh('pgrep', ['-f', '--', pat])).code === 0) return true; } return false; };
+      // Sway meldet jedes ausgelöste Kürzel über seine IPC (Ereignis „binding“): Beweis, dass der Tastendruck
+      // bei unserem Befehl ankam, auch wenn das Werkzeug danach mangels Bildschirm gleich wieder endet.
+      let fired = '', sub = null;
+      if (require('./keybind').backend() === 'sway') {
+        try { require('./keybind').swaySock(); sub = spawn('swaymsg', ['-t', 'subscribe', '-m', '["binding"]'], { stdio: ['ignore', 'pipe', 'ignore'] }); sub.stdout.on('data', d => { fired += d; }); await wait(300); } catch {}
+      }
+      const tail = pat.length > 2 ? pat : q.cmd;
+      const viaIpc = () => fired.includes('"change": "run"') && fired.includes(tail) || fired.includes('"change":"run"') && fired.includes(tail);
+      // /proc direkt lesen statt pgrep zu starten: so fällt auch ein Werkzeug auf, das nach Millisekunden endet.
+      const procHit = () => { try { for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || +d === process.pid) continue; let c = ''; try { c = fs.readFileSync('/proc/' + d + '/cmdline', 'utf8').replace(/\0/g, ' '); } catch { continue; } if (c.includes(pat) && !c.includes('--selftest')) return true; } } catch {} return false; };
+      const seenOrIpc = async n => { for (let i = 0; i < n * 5; i++) { await wait(20); if (viaIpc() || procHit()) return true; } return false; };
       let pressed = await press(k), hit = false, tries = 0;
-      while (pressed && !hit && tries < 2) { tries++; if (tries > 1) await press(k); hit = await seen(100); }
+      while (pressed && !hit && tries < 2) { tries++; if (tries > 1) await press(k); hit = await seenOrIpc(100); }
+      if (sub) try { sub.kill(); } catch {}
       if (pressed) {
-        check(f, keyName + ' gedrückt (' + pressed + ') startet ' + pat, hit, hit && tries > 1 ? 'erst beim zweiten Druck' : '');
+        check(f, keyName + ' gedrückt (' + pressed + ') startet ' + pat, hit, [hit && tries > 1 ? 'erst beim zweiten Druck' : '', viaIpc() ? 'Sway meldet das Kürzel als ausgelöst' : ''].filter(Boolean).join(', '));
         await sh('pkill', ['-f', '--', pat]); await wait(1500); await sh('pkill', ['-f', '--', pat]);
       }
     }

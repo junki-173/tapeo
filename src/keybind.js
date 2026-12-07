@@ -35,7 +35,7 @@ function backend() {
 // Kürzel als { shift, key } mit Super/Meta immer dabei; key ist ein X-Keysym-Name ('period', 's').
 const fmt = {
   xfce: k => (k.shift ? '<Shift>' : '') + '<Super>' + k.key,
-  cinnamon: k => '<Super>' + (k.shift ? '<Shift>' : '') + k.key,
+  cinnamon: k => (k.shift ? '<Shift>' : '') + '<Super>' + k.key,
   mate: k => '<Mod4>' + (k.shift ? '<Shift>' : '') + k.key,
   sway: k => 'Mod4+' + (k.shift ? 'Shift+' : '') + k.key,
   hyprland: k => (k.shift ? 'SUPER SHIFT' : 'SUPER') + ',' + k.key,
@@ -56,6 +56,12 @@ function swaySock() {
 const ok = r => r !== null;
 
 const CIN = 'org.cinnamon.desktop.keybindings';
+async function cinReload(id, want) {
+  const list = gvList(await run('gsettings', ['get', CIN, 'custom-list'])).filter(x => x !== '__dummy__' && x !== 'tapeo-' + id);
+  const next = want ? [...list, 'tapeo-' + id] : list;
+  await run('gsettings', ['set', CIN, 'custom-list', gvStr([...next, '__dummy__'])]);
+  await run('gsettings', ['set', CIN, 'custom-list', gvStr(next)]);
+}
 const cinItem = id => `${CIN}.custom-keybinding:/org/cinnamon/desktop/keybindings/custom-keybindings/tapeo-${id}/`;
 const mateItem = id => `org.mate.control-center.keybinding:/org/mate/desktop/keybindings/tapeo-${id}/`;
 const LABWC = () => path.join(cfgHome(), 'labwc', 'rc.xml');
@@ -73,11 +79,12 @@ async function bind(id, name, key, cmd) {
       if (prev !== null && prev.trim() && prev.trim() !== cmd && !readMemo(id)) writeMemo(id, { prev: prev.trim() });
       await run('xfconf-query', ['-c', 'xfce4-keyboard-shortcuts', '-p', prop, '-n', '-t', 'string', '-s', cmd]);
     } else if (b === 'cinnamon') {
-      const list = gvList(await run('gsettings', ['get', CIN, 'custom-list']));
-      if (!list.includes('tapeo-' + id)) await run('gsettings', ['set', CIN, 'custom-list', gvStr([...list, 'tapeo-' + id])]);
+      // Erst den Eintrag, dann die Liste: Cinnamon liest Einträge nur, wenn sich custom-list ändert. Der Umweg über
+      // „__dummy__“ ist derselbe wie in Cinnamons Tastatur-Einstellungen und zwingt das Neueinlesen.
       await run('gsettings', ['set', cinItem(id), 'name', gq(name)]);
       await run('gsettings', ['set', cinItem(id), 'command', gq(cmd)]);
       await run('gsettings', ['set', cinItem(id), 'binding', gvStr([k])]);
+      await cinReload(id, true);
     } else if (b === 'mate') {
       await run('gsettings', ['set', mateItem(id), 'name', gq(name)]);
       await run('gsettings', ['set', mateItem(id), 'action', gq(cmd)]);
@@ -111,9 +118,8 @@ async function unbind(id, key) {
       if (m && m.prev) await run('xfconf-query', ['-c', 'xfce4-keyboard-shortcuts', '-p', prop, '-n', '-t', 'string', '-s', m.prev]);
       else await run('xfconf-query', ['-c', 'xfce4-keyboard-shortcuts', '-p', prop, '-r']);
     } else if (b === 'cinnamon') {
-      const list = gvList(await run('gsettings', ['get', CIN, 'custom-list']));
-      await run('gsettings', ['set', CIN, 'custom-list', gvStr(list.filter(x => x !== 'tapeo-' + id))]);
       for (const f of ['name', 'command', 'binding']) await run('gsettings', ['reset', cinItem(id), f]);
+      await cinReload(id, false);
     } else if (b === 'mate') {
       for (const f of ['name', 'action', 'binding']) await run('gsettings', ['reset', mateItem(id), f]);
     } else if (b === 'sway') {
@@ -183,4 +189,4 @@ async function refresh(id, name, key, cmd) {
   return true;
 }
 
-module.exports = { backend, bind, unbind, query, refresh, fmt, label };
+module.exports = { backend, bind, unbind, query, refresh, fmt, label, swaySock };
