@@ -46,7 +46,10 @@ jobs:
     runs-on: ubuntu-latest
     name: ${{ matrix.name }}
     continue-on-error: ${{ matrix.experimental || false }}
-    container: ${{ matrix.image }}
+    container:
+      image: ${{ matrix.image }}
+      # Ohne seccomp-Sperre, damit die Chromium-Sandbox wie auf einem echten Rechner Namensräume anlegen darf.
+      options: --security-opt seccomp=unconfined
     strategy:
       fail-fast: false
       matrix:

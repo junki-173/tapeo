@@ -13,6 +13,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const bin = process.argv[2] || 'tapeo';
+// Zusätzliche Schalter, z. B. --ozone-platform=headless auf Systemen ohne Xvfb (AlmaLinux 10).
+const EXTRA = (process.env.DISTRO_FLAGS || '').split(' ').filter(Boolean);
 const name = process.argv[3] || '';
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await wait(250); } return false; };
@@ -49,21 +51,25 @@ const stop = async p => { if (!p || p.exitCode !== null) return; p.kill('SIGTERM
 async function launch(flags) {
   const home = mkdtempSync(join(tmpdir(), 'tapeo-distro-'));
   const env = envFor(home);
-  const p = run(env, flags);
+  const p = run(env, [...flags, ...EXTRA]);
   const desk = join(home, 'data', 'applications', 'tapeo.desktop');
   const ok = await until(() => existsSync(desk) || p.exitCode !== null);
   await wait(2500);
-  return { p, home, env, ok: ok && existsSync(desk) && p.exitCode === null };
+  // Das AppImage-Startskript von electron-builder hängt selbst --no-sandbox an, wenn die Sandbox nicht geht:
+  // darum an der echten Befehlszeile ablesen, ob sie läuft (und nicht nur, ob tapeo startet).
+  let cmd = ''; try { cmd = readFileSync(`/proc/${p.pid}/cmdline`, 'utf8'); } catch {}
+  return { p, home, env, ok: ok && existsSync(desk) && p.exitCode === null, noSandbox: cmd.includes('--no-sandbox') };
 }
 let L = await launch([]);
-res.sandbox = L.ok;
+res.sandbox = L.ok && !L.noSandbox;
+if (L.ok && L.noSandbox) res.notes.push('Startskript hat selbst --no-sandbox gesetzt');
 if (!L.ok) {
   const tail = logs.join('').split('\n').filter(Boolean).slice(-6).join(' | ');
   res.notes.push('ohne --no-sandbox: ' + (tail || 'Exit ' + L.p.exitCode).slice(0, 400));
   await stop(L.p);
   L = await launch(['--no-sandbox']);
 }
-const flags = res.sandbox ? [] : ['--no-sandbox'];
+const flags = L.noSandbox || res.sandbox ? [] : ['--no-sandbox'];
 check(L.ok, 'Launcher startet und läuft');
 const appDir = join(L.home, 'data', 'applications');
 const td = existsSync(join(appDir, 'tapeo.desktop')) ? readFileSync(join(appDir, 'tapeo.desktop'), 'utf8') : '';
@@ -73,9 +79,9 @@ let icons = []; try { icons = readdirSync(join(L.home, 'data', 'icons', 'hicolor
 check(icons.some(f => /^tapeo-\d+\.png$/.test(f)), 'Symbole kopiert');
 
 // 2. App-Betrieb: eigener Prozess lädt seine Seite.
-const word = run(L.env, ['--tapeo-app=word', '--class=tapeo-word', ...flags]);
+const word = run(L.env, ['--tapeo-app=word', '--class=tapeo-word', ...flags, ...EXTRA]);
 check(await until(() => seen.includes('/word')), 'App-Fenster (Word) lädt seine Seite');
-const paint = run(L.env, ['--tapeo-app=tapaint', '--class=tapeo-tapaint', ...flags]);
+const paint = run(L.env, ['--tapeo-app=tapaint', '--class=tapeo-tapaint', ...flags, ...EXTRA]);
 check(await until(() => seen.includes('/tapaint')), 'App-Fenster (tapaint) lädt seine Seite');
 await wait(1000);
 check(L.p.exitCode === null, 'Launcher läuft danach weiter');
