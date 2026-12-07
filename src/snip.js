@@ -28,6 +28,11 @@ const gvList = s => (s || '').trim().replace(/^@as\s*/, '').match(/'([^']*)'/g)?
 const gvStr = a => '[' + a.map(x => `'${x}'`).join(', ') + ']';
 
 // Werkzeuge außerhalb von KDE und GNOME, in dieser Reihenfolge
+let gnSchema = null;
+function gnomeSchema() {
+  if (gnSchema === null) { try { require('node:child_process').execFileSync('gsettings', ['list-keys', 'org.gnome.shell.keybindings'], { stdio: 'ignore', timeout: 3000 }); gnSchema = true; } catch { gnSchema = false; } }
+  return gnSchema;
+}
 const TOOLS = [['flameshot', 'flameshot gui'], ['xfce4-screenshooter', 'xfce4-screenshooter -r -c'], ['gnome-screenshot', 'gnome-screenshot -a -c'], ['spectacle', 'spectacle -rbc']];
 
 const keybind = require('./keybind');
@@ -36,7 +41,8 @@ const manualCmd = () => { const t = TOOLS.find(([b]) => desk.has(b)); return t ?
 const toolName = () => { const t = TOOLS.find(([b]) => desk.has(b)); return t ? t[0] : null; };
 function mode() {
   if (desk.kde() && desk.has('spectacle')) return 'kde';
-  if (desk.gnome() && desk.has('gsettings')) return 'gnome';
+  // Die Bildschirmfoto-Leiste gehört zur GNOME Shell; ohne deren Schema (nur Mutter) gibt es sie nicht.
+  if (desk.gnome() && desk.has('gsettings') && gnomeSchema()) return 'gnome';
   if (keybind.backend() && manualCmd()) return 'other';
   return 'manual';
 }

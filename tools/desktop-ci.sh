@@ -16,7 +16,7 @@ case "$s" in
   plasma6-fedora)
     dnf install -y -q "$pkg/tapeo-x86_64.rpm" kwin-wayland kglobalacceld spectacle wl-clipboard plasma-workspace dbus-daemon procps-ng shadow-utils util-linux xdg-user-dirs || exit 2 ;;
   plasma5-kubuntu) apt kwin-x11 libkf5globalaccel-bin kde-spectacle xvfb xdotool xclip || exit 2 ;;
-  gnome-ubuntu)    apt libglib2.0-bin mutter gnome-settings-daemon-common gsettings-desktop-schemas dconf-cli wl-clipboard || exit 2 ;;
+  gnome-ubuntu)    apt libglib2.0-bin mutter gnome-shell-common gnome-settings-daemon-common gsettings-desktop-schemas dconf-cli wl-clipboard || exit 2 ;;
   cinnamon-mint)   apt libglib2.0-bin cinnamon xvfb xdotool xclip gnome-screenshot || exit 2 ;;
   xfce-debian)     apt xfwm4 xfce4-settings xfconf xfce4-screenshooter xvfb xdotool xclip || exit 2 ;;
   mate-ubuntu)     apt libglib2.0-bin marco mate-settings-daemon mate-control-center xvfb xdotool xclip flameshot || exit 2 ;;

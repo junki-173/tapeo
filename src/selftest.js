@@ -111,9 +111,11 @@ async function run({ only, cfg, base }) {
       const pressed = await press(k);
       if (pressed) {
         const pat = f === 'emoji' ? '--emoji' : path.basename((q.cmd.match(/^"([^"]*)"|^(\S+)/) || [])[1] || (q.cmd.match(/^(\S+)/) || [])[1] || '');
-        let hit = false; for (let i = 0; i < 20 && !hit; i++) { await wait(250); hit = (await sh('pgrep', ['-f', '--', pat])).code === 0; }
+        // Engmaschig und lange nachsehen: ein kalter Start (Electron, Spectacle) braucht in CI mehrere Sekunden,
+        // ein Werkzeug ohne Bildschirm (flameshot im Container) beendet sich dagegen sofort wieder.
+        let hit = false; for (let i = 0; i < 150 && !hit; i++) { await wait(100); hit = (await sh('pgrep', ['-f', '--', pat])).code === 0; }
         check(f, keyName + ' gedrückt (' + pressed + ') startet ' + pat, hit);
-        await sh('pkill', ['-f', '--', pat]);
+        await sh('pkill', ['-f', '--', pat]); await wait(1500); await sh('pkill', ['-f', '--', pat]);
       }
     }
     await mod.off();
