@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('tapeo', {
   desk: (id, on) => ipcRenderer.invoke('desk', id, on),
   msclient: id => ipcRenderer.invoke('msclient', id),
   ext: url => ipcRenderer.invoke('ext', url),
+  unverifiedOk: () => ipcRenderer.invoke('unverifiedOk'),
   soundFix: () => ipcRenderer.invoke('sound-fix'),
   soundDiag: () => ipcRenderer.invoke('sound-diag'),
   fileIcons: list => ipcRenderer.invoke('fileicons', list),

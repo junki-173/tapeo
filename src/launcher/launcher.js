@@ -100,6 +100,10 @@ function paint(s) {
     (a.sync ? msTiles : tiles).append(b);
   }
   $('progs').hidden = !tiles.childElementCount;
+  // Hinweis bei ungeprüfter Distribution/Oberfläche
+  const v = s.verify;
+  $('unverified').hidden = !v || v.ok || v.hidden;
+  if (v && !v.ok) $('unvWhat').textContent = [v.distro + (v.distroOk ? ' ✓' : ' – ' + tr('nicht geprüft')), v.desktop + (v.desktopOk ? ' ✓' : ' – ' + tr('nicht geprüft'))].join(' · ');
   // Konto
   const ac = s.account;
   $('accPic').hidden = !(ac && ac.pic); if (ac && ac.pic) $('accPic').src = ac.pic;
@@ -282,3 +286,6 @@ $('lang').addEventListener('change', async e => { try { res(await window.tapeo.s
 $('emojiGear').addEventListener('click', () => { const o = $('emojiOpts'), on = o.hidden; o.hidden = !on; $('emojiGear').setAttribute('aria-expanded', String(on)); });
 // Erklärungen auf tapaint.app im Standardbrowser
 for (const b of document.querySelectorAll('.flink[data-url]')) b.addEventListener('click', () => window.tapeo.ext(b.dataset.url));
+
+$('unvOk').addEventListener('click', () => window.tapeo.unverifiedOk());
+$('unvReport').addEventListener('click', () => window.tapeo.ext('https://github.com/junki-173/tapeo/issues/new?title=' + encodeURIComponent('Nicht verifiziert: ' + ($('unvWhat').textContent || ''))));

@@ -314,5 +314,9 @@
  "· optional, inoffiziell, nicht von Microsoft": "· optional, unofficial, not by Microsoft",
  "Tapeo macht deinen Linux-Desktop angenehmer: kleine Helfer, das Bildprogramm tapaint und, wenn du magst, die Apps von Microsoft Office als richtige Programme. Welche Symbole sollen die Office-Apps bekommen?": "Tapeo makes your Linux desktop nicer to use: small helpers, the image editor tapaint and, if you like, the Microsoft Office apps as real programs. Which icons should the Office apps get?",
  "Meta + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.": "Meta + . opens tapeo's emoji window. A click inserts the emoji right where you are typing.",
- "Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.": "Meta + Shift + S starts {0}: pick an area, and the image is on the clipboard."
+ "Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.": "Meta + Shift + S starts {0}: pick an area, and the image is on the clipboard.",
+ "Für deine Kombination ist tapeo nicht verifiziert": "tapeo is not verified for your combination",
+ "Problem melden": "Report a problem",
+ "nicht geprüft": "not tested",
+ "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "tapeo will probably run here, but some helpers may be missing or behave differently. If something doesn't work, please report it, and your combination goes on the list."
 }

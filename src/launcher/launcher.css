@@ -135,3 +135,6 @@ button.flink:hover { text-decoration:underline; }
 #accKind { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 #accQt { white-space:nowrap; } .accDrive .qbar { width:140px; flex:none; }
 .opt select { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--card, #fff); color:inherit; }
+
+.card.warn { border:1px solid #e0a13a; background:color-mix(in srgb, #e0a13a 10%, var(--card, #fff)); display:grid; gap:6px; }
+.card.warn p { margin:0; font-size:13px; }

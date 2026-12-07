@@ -534,6 +534,7 @@ async function runLauncher() {
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     sound: !!cfg.sound, soundInfo: sound.view(),
+    verify: (() => { try { const v = require('./verified').state(); return { ...v, hidden: cfg.unverifiedOk === v.key }; } catch { return null; } })(),
     account: shared.signedIn() ? accountView() : null,
     fileIcons: (() => { try { return require('./fileicons').active(); } catch { return []; } })(),
     office: (() => { let on = false; try { on = require('./mimedefault').active(); } catch {} return { on, id: od.clientId(BASE) || '', builtIn: od.builtIn() }; })(),
@@ -770,7 +771,9 @@ async function runLauncher() {
     if (tray) { tray.destroy(); tray = null; } setTray(); integ(); send();
     return { ok: true, msg: tr('Sprache: {0}', (i18n.LANGS.find(x => x[0] === i18n.lang) || [, i18n.lang])[1]) };
   });
-  ipcMain.handle('ext', (_e, u) => { if (/^https:\/\/tapaint\.app\/[\w\-./#?=]*$/.test(String(u))) shell.openExternal(u); });
+  ipcMain.handle('ext', (_e, u) => { if (/^https:\/\/(tapaint\.app|github\.com\/junki-173\/tapeo)\/[\w\-./#?=&%]*$/.test(String(u))) shell.openExternal(u); });
+  // Hinweis „nicht verifiziert“ für diese Kombination wegklicken (kommt erst bei anderer Distro/Oberfläche wieder).
+  ipcMain.handle('unverifiedOk', () => { try { cfg.unverifiedOk = require('./verified').state().key; save(); } catch {} send(); });
   // Office-Dateien mit Office-Symbol im Dateimanager (fileicons.js): Original-Symbol, wenn geholt, sonst Tapsi.
   const fileIconOf = a => fs.existsSync(ownIcon(a)) ? ownIcon(a) : (integrate.iconFile(a) || path.join(ICONS, 'web.png'));
   const fileIcons = list => require('./fileicons').apply(list, fileIconOf);

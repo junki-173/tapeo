@@ -314,5 +314,9 @@
  "· optional, inoffiziell, nicht von Microsoft": "· 可选，非官方，并非来自 Microsoft",
  "Tapeo macht deinen Linux-Desktop angenehmer: kleine Helfer, das Bildprogramm tapaint und, wenn du magst, die Apps von Microsoft Office als richtige Programme. Welche Symbole sollen die Office-Apps bekommen?": "Tapeo 让你的 Linux 桌面更好用：小助手、图像编辑器 tapaint，以及（如果你愿意）作为真正程序的 Microsoft Office 应用。Office 应用应使用哪种图标？",
  "Meta + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.": "Meta + . 打开 tapeo 的表情窗口。点击即可把表情直接插入到你正在输入的位置。",
- "Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.": "Meta + Shift + S 启动 {0}：选择区域，图像即放入剪贴板。"
+ "Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.": "Meta + Shift + S 启动 {0}：选择区域，图像即放入剪贴板。",
+ "Für deine Kombination ist tapeo nicht verifiziert": "tapeo 尚未针对你的组合进行验证",
+ "Problem melden": "报告问题",
+ "nicht geprüft": "未测试",
+ "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "tapeo 在这里大概可以运行，但个别助手可能缺失或表现不同。如果有问题，请报告，你的组合就会加入列表。"
 }
