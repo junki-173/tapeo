@@ -24,3 +24,5 @@ Warum Pakete: das AppImage braucht FUSE 2 (fehlt ab Ubuntu 22.04) und scheitert 
   (Zwischenablage, Emoji-Kürzel, Desktop-Ordner greifen ins System). Erst sinnvoll, wenn das geklärt ist.
 - **arm64** (Raspberry Pi, Asahi): electron-builder kann `--arm64`, ungetestet, verdoppelt den Speicher in KV.
 - **Feste Systeme** (Fedora Silverblue/Kinoite, SteamOS, NixOS): AppImage nehmen; NixOS braucht `appimage-run`.
+
+Welche Distributionen und Oberflächen geprüft werden: [docs/COMPAT.md](../docs/COMPAT.md) (Workflow `distros.yml`, jeden Montag).

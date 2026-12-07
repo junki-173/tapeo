@@ -51,7 +51,6 @@
         "libgtk-3-0",
         "libnotify4",
         "libnss3",
-        "libxss1",
         "libxtst6",
         "xdg-utils",
         "libatspi2.0-0",
@@ -70,7 +69,6 @@
         "(gtk3 or libgtk-3-0)",
         "(libnotify or libnotify4)",
         "(nss or mozilla-nss)",
-        "(libXScrnSaver or libXss1)",
         "(libXtst or libXtst6)",
         "xdg-utils",
         "(at-spi2-core or libatspi0)",
@@ -88,7 +86,6 @@
         "gtk3",
         "nss",
         "libnotify",
-        "libxss",
         "libxtst",
         "xdg-utils",
         "at-spi2-core",
@@ -98,6 +95,9 @@
         "libdrm",
         "libxkbcommon",
         "libcups"
+      ],
+      "fpm": [
+        "packaging/bin/tapeo=/usr/bin/tapeo"
       ]
     }
   },
