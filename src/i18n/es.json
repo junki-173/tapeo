@@ -312,5 +312,7 @@
  "· frei und quelloffen": "· libre y de código abierto",
  "· jeder Schalter lässt sich rückgängig machen": "· cada interruptor se puede deshacer",
  "· optional, inoffiziell, nicht von Microsoft": "· opcional, no oficial, no es de Microsoft",
- "Tapeo macht deinen Linux-Desktop angenehmer: kleine Helfer, das Bildprogramm tapaint und, wenn du magst, die Apps von Microsoft Office als richtige Programme. Welche Symbole sollen die Office-Apps bekommen?": "Tapeo hace tu escritorio Linux más cómodo: pequeñas ayudas, el editor de imágenes tapaint y, si quieres, las apps de Microsoft Office como programas de verdad. ¿Qué iconos deben tener las apps de Office?"
+ "Tapeo macht deinen Linux-Desktop angenehmer: kleine Helfer, das Bildprogramm tapaint und, wenn du magst, die Apps von Microsoft Office als richtige Programme. Welche Symbole sollen die Office-Apps bekommen?": "Tapeo hace tu escritorio Linux más cómodo: pequeñas ayudas, el editor de imágenes tapaint y, si quieres, las apps de Microsoft Office como programas de verdad. ¿Qué iconos deben tener las apps de Office?",
+ "Meta + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.": "Meta + . abre la ventana de emoji de tapeo. Un clic inserta el emoji donde estás escribiendo.",
+ "Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.": "Meta + Mayús + S inicia {0}: elige un área y la imagen queda en el portapapeles."
 }

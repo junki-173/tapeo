@@ -31,6 +31,8 @@ const APP_ID = arg('tapeo-app');
 const EMOJI = !APP_ID && process.argv.includes('--emoji');
 // tapeo --diag: zeigt als JSON, was tapeo auf dieser Oberfläche erkennt und welche Helfer hier gehen; ändert nichts.
 const DIAG = !APP_ID && !EMOJI && process.argv.includes('--diag');
+// tapeo --selftest[=clip,emoji,…]: schaltet die Helfer an und aus und prüft die Wirkung (selftest.js). Exit 0 = alles gut.
+const SELFTEST = !APP_ID && !EMOJI && process.argv.find(a => a === '--selftest' || a.startsWith('--selftest='));
 const BASE = process.env.TAPEO_TEST_HOME || path.join(app.getPath('appData'), 'tapeo');
 const APPS = catalog.load(path.join(BASE, 'apps.json'));
 const ME = APP_ID ? APPS.find(a => a.id === APP_ID) : null;
@@ -841,6 +843,7 @@ async function runLauncher() {
   if (cfg.sound) startSound();
   try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); }); } catch {}
   if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) startEmoji(); }
+  if (cfg.snip) snip.refresh();
   app.on('second-instance', showWin);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);
@@ -956,7 +959,17 @@ async function runDiag() {
   app.exit(0);
 }
 
-if (DIAG) runDiag(); else if (ME) runApp(); else if (EMOJI) runEmoji(); else if (!APP_ID) runLauncher();
+async function runSelftest() {
+  await app.whenReady();
+  let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(BASE, 'config.json'), 'utf8')); } catch {}
+  const only = SELFTEST.includes('=') ? SELFTEST.split('=')[1].split(',').filter(Boolean) : [];
+  let r; try { r = await require('./selftest').run({ only, cfg, base: BASE }); }
+  catch (e) { r = { ok: false, error: e.stack || e.message }; process.stdout.write('FEHLER ' + e.message + '\n'); }
+  process.stdout.write('SELFTEST ' + JSON.stringify(r) + '\n');
+  app.exit(r.ok ? 0 : 1);
+}
+
+if (SELFTEST) runSelftest(); else if (DIAG) runDiag(); else if (ME) runApp(); else if (EMOJI) runEmoji(); else if (!APP_ID) runLauncher();
 
 // FUSE 2 für AppImages (Typ 2 braucht fusermount und libfuse.so.2); ohne entpackt die Laufzeit sich selbst.
 function usernsBlocked() {

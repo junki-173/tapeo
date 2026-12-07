@@ -312,5 +312,7 @@
  "· frei und quelloffen": "· 自由でオープンソース",
  "· jeder Schalter lässt sich rückgängig machen": "· どのスイッチも元に戻せます",
  "· optional, inoffiziell, nicht von Microsoft": "· オプション、非公式、Microsoft 製ではありません",
- "Tapeo macht deinen Linux-Desktop angenehmer: kleine Helfer, das Bildprogramm tapaint und, wenn du magst, die Apps von Microsoft Office als richtige Programme. Welche Symbole sollen die Office-Apps bekommen?": "Tapeo は Linux デスクトップをもっと快適にします。小さなヘルパー、画像エディター tapaint、そしてお好みで Microsoft Office のアプリを本物のプログラムとして。Office アプリのアイコンはどちらにしますか？"
+ "Tapeo macht deinen Linux-Desktop angenehmer: kleine Helfer, das Bildprogramm tapaint und, wenn du magst, die Apps von Microsoft Office als richtige Programme. Welche Symbole sollen die Office-Apps bekommen?": "Tapeo は Linux デスクトップをもっと快適にします。小さなヘルパー、画像エディター tapaint、そしてお好みで Microsoft Office のアプリを本物のプログラムとして。Office アプリのアイコンはどちらにしますか？",
+ "Meta + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.": "Meta + . で tapeo の絵文字ウィンドウが開きます。クリックすると入力中の場所に絵文字が入ります。",
+ "Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.": "Meta + Shift + S で {0} が起動します。範囲を選ぶと画像がクリップボードに入ります。"
 }

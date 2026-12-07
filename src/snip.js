@@ -30,12 +30,16 @@ const gvStr = a => '[' + a.map(x => `'${x}'`).join(', ') + ']';
 // Werkzeuge außerhalb von KDE und GNOME, in dieser Reihenfolge
 const TOOLS = [['flameshot', 'flameshot gui'], ['xfce4-screenshooter', 'xfce4-screenshooter -r -c'], ['gnome-screenshot', 'gnome-screenshot -a -c'], ['spectacle', 'spectacle -rbc']];
 
+const keybind = require('./keybind');
+const KEY = { shift: true, key: 's' };
+const manualCmd = () => { const t = TOOLS.find(([b]) => desk.has(b)); return t ? t[1] : null; };
+const toolName = () => { const t = TOOLS.find(([b]) => desk.has(b)); return t ? t[0] : null; };
 function mode() {
   if (desk.kde() && desk.has('spectacle')) return 'kde';
   if (desk.gnome() && desk.has('gsettings')) return 'gnome';
+  if (keybind.backend() && manualCmd()) return 'other';
   return 'manual';
 }
-const manualCmd = () => { const t = TOOLS.find(([b]) => desk.has(b)); return t ? t[1] : null; };
 
 async function kga(fn) {
   const { Bus } = require('./dbus');
@@ -94,20 +98,39 @@ async function gnomeOff() {
 async function on() {
   const m = mode();
   try {
-    if (m === 'kde') await kdeOn(); else if (m === 'gnome') await gnomeOn(); else return false;
+    if (m === 'kde') await kdeOn(); else if (m === 'gnome') await gnomeOn();
+    else if (m === 'other') { if (!await keybind.bind('snip', NAME, KEY, manualCmd())) throw new Error('Kürzel nicht übernommen (' + keybind.backend() + ')'); }
+    else return false;
     log('Ausschnitt-Kürzel an (' + m + ')');
     return true;
   } catch (e) { log('Ausschnitt-Kürzel:', e.message); return false; }
 }
 async function off() {
-  try { if (desk.kde()) await kdeOff(); if (desk.gnome() && desk.has('gsettings')) await gnomeOff(); } catch (e) { log('Ausschnitt-Kürzel aus:', e.message); }
+  try { if (desk.kde()) await kdeOff(); if (desk.gnome() && desk.has('gsettings')) await gnomeOff(); if (mode() === 'other') await keybind.unbind('snip', KEY); } catch (e) { log('Ausschnitt-Kürzel aus:', e.message); }
 }
 
 function info() {
   const m = mode(), cmd = manualCmd();
   if (m === 'kde') return { mode: m, can: true, how: tr('Meta + Umschalt + S: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage (Strg + V fügt es ein). Spectacle meldet sich kurz und bietet Speichern an.') };
+  if (m === 'other') return { mode: m, can: true, how: tr('Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.', toolName()) };
   if (m === 'gnome') return { mode: m, can: true, how: tr('Super + Umschalt + S öffnet die Bildschirmfoto-Leiste von GNOME: Bereich wählen, das Bild liegt in der Zwischenablage und unter Bilder → Bildschirmfotos.') };
   return { mode: m, can: false, how: cmd ? tr('Deine Oberfläche lässt tapeo das Kürzel nicht selbst setzen. Lege in ihren Einstellungen Meta + Umschalt + S auf diesen Befehl: {0}', cmd) : tr('Kein Bildschirmfoto-Werkzeug gefunden. Installiere z. B. Flameshot und lege Meta + Umschalt + S auf „flameshot gui“.') };
 }
 
-module.exports = { on, off, info, mode, META_SHIFT_S };
+// Für den Selbsttest und die Anzeige: ist das Kürzel wirklich eingetragen, und worauf?
+async function query() {
+  const m = mode();
+  if (m === 'other') return keybind.query('snip', KEY);
+  if (m === 'gnome') { const l = gvList(await desk.run('gsettings', ['get', GN_SCHEMA, GN_KEY])); return { backend: 'gnome', bound: l.includes(GN_BIND), cmd: 'show-screenshot-ui' }; }
+  if (m === 'kde') {
+    try {
+      const keys = await kga(async call => flat((await call('shortcutKeys', 'as', [act(OUR_ID, NAME)]))[0]));
+      let cmd = null; try { cmd = (fs.readFileSync(path.join(data(), 'kglobalaccel', OUR_ID), 'utf8').match(/^Exec=(.*)$/m) || [])[1] || null; } catch {}
+      return { backend: 'kde', bound: keys.includes(META_SHIFT_S) && !!cmd, cmd };
+    } catch (e) { return { backend: 'kde', bound: false, error: e.message }; }
+  }
+  return { backend: null, bound: false };
+}
+async function refresh() { if (mode() === 'other') await keybind.refresh('snip', NAME, KEY, manualCmd()).catch(() => {}); }
+
+module.exports = { on, off, info, mode, query, refresh, META_SHIFT_S, OUR_ID, NAME };

@@ -28,9 +28,12 @@ const GN_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys';
 const GN_PATH = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/tapeo-emoji/';
 const GN_ITEM = `${GN_SCHEMA}.custom-keybinding:${GN_PATH}`;
 
+const keybind = require('./keybind');
+const KEY = { key: 'period' };
 function mode() {
   if (desk.kde()) return 'kde';
   if (desk.gnome() && desk.has('gsettings')) return 'gnome';
+  if (keybind.backend()) return 'other';
   return 'manual';
 }
 
@@ -109,9 +112,14 @@ async function gnomeOn() {
   const list = gvList(await desk.run('gsettings', ['get', GN_SCHEMA, 'custom-keybindings']));
   if (!list.includes(GN_PATH)) list.push(GN_PATH);
   await desk.run('gsettings', ['set', GN_SCHEMA, 'custom-keybindings', gvStr(list)]);
-  await desk.run('gsettings', ['set', GN_ITEM, 'name', 'Emoji (tapeo)']);
-  await desk.run('gsettings', ['set', GN_ITEM, 'command', cmdLine()]);
-  await desk.run('gsettings', ['set', GN_ITEM, 'binding', '<Super>period']);
+  // Werte als GVariant-Zeichenkette übergeben: der Befehl enthält Anführungszeichen, ungeschützt bricht gsettings mit
+  // „expected end of input“ ab und das Kürzel tut nichts (gefunden vom Selbsttest, 07.12.2026).
+  const gq = v => `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  await desk.run('gsettings', ['set', GN_ITEM, 'name', gq('Emoji (tapeo)')]);
+  await desk.run('gsettings', ['set', GN_ITEM, 'command', gq(cmdLine())]);
+  await desk.run('gsettings', ['set', GN_ITEM, 'binding', gq('<Super>period')]);
+  const q = await query();
+  if (!q.bound) throw new Error('gsettings hat das Kürzel nicht übernommen');
   return true;
 }
 async function gnomeOff() {
@@ -125,21 +133,42 @@ async function on() {
   try {
     const m = mode();
     if (m === 'kde') await kdeOn(); else if (m === 'gnome') await gnomeOn();
+    else if (m === 'other') { if (!await keybind.bind('emoji', 'Emoji (tapeo)', KEY, cmdLine())) throw new Error('Kürzel nicht übernommen (' + keybind.backend() + ')'); }
     log('Emoji-Kürzel an (' + m + ')');
     return true;
   } catch (e) { log('Emoji-Kürzel:', e.message); return false; }
 }
 async function off() {
-  try { if (desk.kde()) await kdeOff(); if (desk.gnome()) await gnomeOff(); } catch (e) { log('Emoji-Kürzel aus:', e.message); }
+  try { if (desk.kde()) await kdeOff(); if (desk.gnome()) await gnomeOff(); if (mode() === 'other') await keybind.unbind('emoji', KEY); } catch (e) { log('Emoji-Kürzel aus:', e.message); }
 }
 // Pfad des AppImage kann sich ändern (neue Fassung woanders abgelegt): bei jedem Start nachziehen.
-async function refresh() { const m = mode(); if (m === 'kde') await kdeRefresh().catch(() => {}); else if (m === 'gnome') await gnomeOn().catch(() => {}); }
+async function refresh() { const m = mode(); if (m === 'kde') await kdeRefresh().catch(() => {}); else if (m === 'gnome') await gnomeOn().catch(() => {}); else if (m === 'other') await keybind.refresh('emoji', 'Emoji (tapeo)', KEY, cmdLine()).catch(() => {}); }
+// Für den Selbsttest und die Anzeige: ist das Kürzel wirklich eingetragen, und worauf?
+async function query() {
+  const m = mode();
+  if (m === 'other') return keybind.query('emoji', KEY);
+  if (m === 'gnome') {
+    const list = gvList(await desk.run('gsettings', ['get', GN_SCHEMA, 'custom-keybindings']));
+    const b = gvList(await desk.run('gsettings', ['get', GN_ITEM, 'binding']))[0] || (await desk.run('gsettings', ['get', GN_ITEM, 'binding']) || '').trim().replace(/^'|'$/g, '');
+    const c = (await desk.run('gsettings', ['get', GN_ITEM, 'command']) || '').trim().replace(/^'|'$/g, '');
+    return { backend: 'gnome', bound: list.includes(GN_PATH) && b === '<Super>period' && !!c, cmd: c || null };
+  }
+  if (m === 'kde') {
+    try {
+      const keys = await kga(async call => flat((await call('shortcutKeys', 'as', [act(OUR_ID, 'Emoji (tapeo)')]))[0]));
+      let cmd = null; try { cmd = (fs.readFileSync(path.join(data(), 'kglobalaccel', OUR_ID), 'utf8').match(/^Exec=(.*)$/m) || [])[1] || null; } catch {}
+      return { backend: 'kde', bound: keys.includes(META_DOT) && !!cmd, cmd };
+    } catch (e) { return { backend: 'kde', bound: false, error: e.message }; }
+  }
+  return { backend: null, bound: false };
+}
 
 function info() {
   const m = mode();
   const how = {
     kde: tr('Meta + . öffnet sofort die Emoji-Auswahl von tapeo mit allen aktuellen Emoji, die deine Emoji-Schrift kennt. Ein Klick oder Enter fügt es direkt ein, wo du gerade schreibst.'),
     gnome: tr('Super + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.'),
+    other: tr('Meta + . öffnet das Emoji-Fenster von tapeo. Ein Klick fügt das Emoji direkt ein, wo du gerade schreibst.'),
     manual: tr('Lege in den Einstellungen deiner Oberfläche ein Tastenkürzel (z. B. Super + .) für diesen Befehl an: {0}', cmdText()),
   }[m];
   const grant = (desk.wayland() ? (desk.kde() || desk.gnome() || !desk.has('wtype')) : !desk.has('xdotool')) ? true : false;
@@ -147,4 +176,4 @@ function info() {
   return { mode: m, grant, how: how + first };
 }
 
-module.exports = { on, off, refresh, info, mode, cmdText };
+module.exports = { on, off, refresh, info, mode, cmdText, cmdLine, query, KEY, OUR_ID };

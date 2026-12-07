@@ -28,7 +28,7 @@ const snip = require('../src/snip');
   assert.strictEqual(fs.readFileSync(store, 'utf8'), "['Print', '<Super><Shift>s']");
   await snip.off();
   assert.strictEqual(fs.readFileSync(store, 'utf8'), "['Print']");
-  process.env.TAPEO_TEST_DESKTOP = 'XFCE';
+  process.env.TAPEO_TEST_DESKTOP = 'weston'; // ohne Kürzelverwaltung (Xfce, Cinnamon, MATE … setzt keybind.js selbst)
   const i = snip.info();
   assert.strictEqual(i.can, false);
   assert.strictEqual(await snip.on(), false);
