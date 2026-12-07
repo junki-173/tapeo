@@ -15,14 +15,17 @@ case "$s" in
     pacman -S --noconfirm --needed dbus procps-ng xdg-user-dirs $extra >/dev/null || exit 2 ;;
   plasma6-fedora)
     dnf install -y -q "$pkg/tapeo-x86_64.rpm" kwin-wayland kglobalacceld spectacle wl-clipboard plasma-workspace dbus-daemon procps-ng shadow-utils util-linux xdg-user-dirs || exit 2 ;;
-  plasma5-kubuntu) apt kwin-x11 kglobalaccel kde-spectacle xvfb xdotool xclip || exit 2 ;;
-  gnome-ubuntu)    apt mutter gnome-settings-daemon-common gsettings-desktop-schemas dconf-cli wl-clipboard || exit 2 ;;
-  cinnamon-mint)   apt cinnamon xvfb xdotool xclip gnome-screenshot || exit 2 ;;
+  plasma5-kubuntu) apt kwin-x11 libkf5globalaccel-bin kde-spectacle xvfb xdotool xclip || exit 2 ;;
+  gnome-ubuntu)    apt libglib2.0-bin mutter gnome-settings-daemon-common gsettings-desktop-schemas dconf-cli wl-clipboard || exit 2 ;;
+  cinnamon-mint)   apt libglib2.0-bin cinnamon xvfb xdotool xclip gnome-screenshot || exit 2 ;;
   xfce-debian)     apt xfwm4 xfce4-settings xfconf xfce4-screenshooter xvfb xdotool xclip || exit 2 ;;
-  mate-ubuntu)     apt marco mate-settings-daemon mate-control-center xvfb xdotool xclip flameshot || exit 2 ;;
+  mate-ubuntu)     apt libglib2.0-bin marco mate-settings-daemon mate-control-center xvfb xdotool xclip flameshot || exit 2 ;;
   *) echo "unbekannte Sitzung $s"; exit 2 ;;
 esac
 
+# KWin und Sway tragen Datei-Rechte (cap_sys_nice), die Docker nicht zulässt („Operation not permitted“):
+# eine Kopie ohne diese Rechte liegt vorn im PATH.
+for b in kwin_wayland sway; do [ -x /usr/bin/$b ] && cp /usr/bin/$b /usr/local/bin/$b; done
 id tester >/dev/null 2>&1 || useradd -m tester
 H=/home/tester; R=/tmp/rt-tester
 mkdir -p $R $H/Schreibtisch $H/.config && chmod 700 $R && chown -R tester $R $H
