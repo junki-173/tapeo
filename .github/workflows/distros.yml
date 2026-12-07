@@ -10,7 +10,7 @@ on:
     - cron: '17 4 * * 1'
   push:
     branches: [main]
-    paths: ['package.json', 'package-lock.json', 'src/**', 'test/distro.mjs', 'tools/distro-ci.sh', '.github/workflows/distros.yml']
+    paths: ['package.json', 'package-lock.json', 'src/**', 'test/distro.mjs', 'tools/distro-ci.sh', 'tools/desktop-ci.sh', '.github/workflows/distros.yml']
 
 permissions:
   contents: read
@@ -91,3 +91,47 @@ jobs:
             grep '^RESULT ' /tmp/out.txt | sed 's/^RESULT //' | while read -r j; do echo '```json'; echo "$j"; echo '```'; done
           } >> "$GITHUB_STEP_SUMMARY"
           ! grep -q '"ok":false' /tmp/out.txt && grep -q '^RESULT ' /tmp/out.txt
+
+  # Desktop-Sitzungen (Seb, 07.12.2026: „es muss auch die Funktionen testen“): je Oberfläche eine typische Distro.
+  # Startet die Oberfläche ohne Bildschirm und lässt `tapeo --selftest` laufen: Zwischenablage gespiegelt, Kürzel im
+  # Kürzeldienst eingetragen und – wo simulierte Tasten ankommen – per Tastendruck ausgelöst, Desktop-Ordner, Aus = zurück.
+  desktop:
+    needs: build
+    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    continue-on-error: ${{ matrix.experimental || false }}
+    container:
+      image: ${{ matrix.image }}
+      options: --security-opt seccomp=unconfined
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'Plasma 6 · Arch', image: 'archlinux:latest', session: plasma6-arch }
+          - { name: 'Plasma 6 · Fedora', image: 'fedora:latest', session: plasma6-fedora }
+          - { name: 'Plasma 5 · Kubuntu 24.04', image: 'ubuntu:24.04', session: plasma5-kubuntu }
+          - { name: 'GNOME · Ubuntu 24.04', image: 'ubuntu:24.04', session: gnome-ubuntu }
+          - { name: 'Cinnamon · Mint 22', image: 'linuxmintd/mint22-amd64', session: cinnamon-mint, experimental: true }
+          - { name: 'Xfce · Debian 13', image: 'debian:13', session: xfce-debian }
+          - { name: 'MATE · Ubuntu 24.04', image: 'ubuntu:24.04', session: mate-ubuntu }
+          - { name: 'Sway · Arch', image: 'archlinux:latest', session: sway-arch }
+    steps:
+      - name: Tools for checkout
+        run: |
+          if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq tar gzip ca-certificates >/dev/null
+          elif command -v dnf >/dev/null; then dnf install -y -q tar gzip
+          elif command -v pacman >/dev/null; then pacman -Sy --noconfirm --needed tar gzip >/dev/null; fi
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: pkg
+      - name: Session and selftest
+        run: |
+          sh tools/desktop-ci.sh "${{ matrix.session }}" pkg 2>&1 | tee /tmp/out.txt
+          {
+            echo "### ${{ matrix.name }}"; echo '```'
+            grep -E '^(ok|FEHLER|--|info) ' /tmp/out.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '^SELFTEST ' /tmp/out.txt && ! grep -q '^FEHLER' /tmp/out.txt
