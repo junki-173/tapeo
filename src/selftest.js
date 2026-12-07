@@ -108,13 +108,15 @@ async function run({ only, cfg, base }) {
     // Echter Tastendruck, wo die Oberfläche simulierte Tasten annimmt: startet dann wirklich das Programm?
     if (q.bound && q.cmd && q.cmd !== 'show-screenshot-ui') {
       const k = f === 'emoji' ? { key: 'period' } : { shift: true, key: 's' };
-      const pressed = await press(k);
+      // Kürzeldienste übernehmen ein frisch gesetztes Kürzel nicht immer im selben Augenblick (kglobalaccel5).
+      await wait(1500);
+      const pat = f === 'emoji' ? '--emoji' : path.basename((q.cmd.match(/^"([^"]*)"|^(\S+)/) || [])[1] || (q.cmd.match(/^(\S+)/) || [])[1] || '');
+      // Engmaschig und lange nachsehen: ein kalter Start (Electron, Spectacle) braucht in CI mehrere Sekunden.
+      const seen = async n => { for (let i = 0; i < n; i++) { await wait(100); if ((await sh('pgrep', ['-f', '--', pat])).code === 0) return true; } return false; };
+      let pressed = await press(k), hit = false, tries = 0;
+      while (pressed && !hit && tries < 2) { tries++; if (tries > 1) await press(k); hit = await seen(100); }
       if (pressed) {
-        const pat = f === 'emoji' ? '--emoji' : path.basename((q.cmd.match(/^"([^"]*)"|^(\S+)/) || [])[1] || (q.cmd.match(/^(\S+)/) || [])[1] || '');
-        // Engmaschig und lange nachsehen: ein kalter Start (Electron, Spectacle) braucht in CI mehrere Sekunden,
-        // ein Werkzeug ohne Bildschirm (flameshot im Container) beendet sich dagegen sofort wieder.
-        let hit = false; for (let i = 0; i < 150 && !hit; i++) { await wait(100); hit = (await sh('pgrep', ['-f', '--', pat])).code === 0; }
-        check(f, keyName + ' gedrückt (' + pressed + ') startet ' + pat, hit);
+        check(f, keyName + ' gedrückt (' + pressed + ') startet ' + pat, hit, hit && tries > 1 ? 'erst beim zweiten Druck' : '');
         await sh('pkill', ['-f', '--', pat]); await wait(1500); await sh('pkill', ['-f', '--', pat]);
       }
     }

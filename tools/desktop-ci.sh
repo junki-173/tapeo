@@ -11,7 +11,7 @@ case "$s" in
   plasma6-arch|sway-arch)
     pacman -Syu --noconfirm --needed >/dev/null
     pacman -U --noconfirm "$pkg/tapeo-x86_64.pacman" >/dev/null || exit 2
-    if [ "$s" = sway-arch ]; then extra="sway wtype wl-clipboard flameshot"; else extra="kwin kglobalacceld spectacle wl-clipboard plasma-desktop xorg-xwayland"; fi
+    if [ "$s" = sway-arch ]; then extra="sway wtype wl-clipboard flameshot xdg-desktop-portal xdg-desktop-portal-wlr grim"; else extra="kwin kglobalacceld spectacle wl-clipboard plasma-desktop xorg-xwayland"; fi
     pacman -S --noconfirm --needed dbus procps-ng xdg-user-dirs $extra >/dev/null || exit 2 ;;
   plasma6-fedora)
     dnf install -y -q "$pkg/tapeo-x86_64.rpm" kwin-wayland kglobalacceld spectacle wl-clipboard plasma-workspace dbus-daemon procps-ng shadow-utils util-linux xdg-user-dirs || exit 2 ;;
