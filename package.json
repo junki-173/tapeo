@@ -46,7 +46,23 @@
     },
     "publish": null,
     "deb": {
-      "artifactName": "tapeo-amd64.deb"
+      "artifactName": "tapeo-amd64.deb",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libasound2t64 | libasound2",
+        "libgbm1",
+        "libdrm2",
+        "libxkbcommon0",
+        "libcups2t64 | libcups2"
+      ]
     },
     "rpm": {
       "artifactName": "tapeo-x86_64.rpm",
@@ -58,7 +74,12 @@
         "(libXtst or libXtst6)",
         "xdg-utils",
         "(at-spi2-core or libatspi0)",
-        "(libuuid or libuuid1)"
+        "(libuuid or libuuid1)",
+        "(alsa-lib or libasound2)",
+        "(mesa-libgbm or libgbm1)",
+        "(libdrm or libdrm2)",
+        "(libxkbcommon or libxkbcommon0)",
+        "(cups-libs or libcups2)"
       ]
     },
     "pacman": {
@@ -72,7 +93,11 @@
         "xdg-utils",
         "at-spi2-core",
         "util-linux-libs",
-        "alsa-lib"
+        "alsa-lib",
+        "mesa",
+        "libdrm",
+        "libxkbcommon",
+        "libcups"
       ]
     }
   },

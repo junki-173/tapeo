@@ -28,7 +28,8 @@ FAQ: [tapaint.app/faq](https://tapaint.app/faq)
 - **Updates** for itself and for tapaint, from the launcher.
 - **Languages:** English, Deutsch, Français, Español, 中文, 日本語, Русский.
 
-Some helpers depend on what your desktop allows; the launcher says so on each card. Tested distributions and
+Some helpers depend on what your desktop allows; the launcher says so on each card. `tapeo --diag` prints what
+tapeo detects on your desktop and which helpers work there (changes nothing) – handy for bug reports. Tested distributions and
 desktops: [docs/COMPAT.md](docs/COMPAT.md).
 
 ## Build and run

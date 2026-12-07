@@ -3,14 +3,16 @@
 # normalen Nutzer an und prüft Paket und AppImage mit test/distro.mjs. Ergebnis: Zeilen "RESULT {json}" im Protokoll.
 #   sh tools/distro-ci.sh <deb|rpm-dnf|rpm-zypper|pacman> <Name> <Ordner mit den Paketen>
 set -u
-fam="$1"; name="$2"; pkg="$3"
+fam="$1"; name="$2"; pkg="$(cd "$3" && pwd)"
 export DEBIAN_FRONTEND=noninteractive
 case "$fam" in
   deb)
     apt-get update -qq
     apt-get install -y -qq "$pkg/tapeo-amd64.deb" xvfb dbus passwd util-linux >/dev/null || exit 2 ;;
   rpm-dnf)
-    dnf install -y -q "$pkg/tapeo-x86_64.rpm" xorg-x11-server-Xvfb dbus-daemon shadow-utils util-linux || exit 2 ;;
+    # AlmaLinux/RHEL 10 haben Xvfb nur noch in EPEL.
+    dnf install -y -q xorg-x11-server-Xvfb >/dev/null 2>&1 || { dnf install -y -q epel-release && dnf install -y -q xorg-x11-server-Xvfb; } || exit 2
+    dnf install -y -q "$pkg/tapeo-x86_64.rpm" dbus-daemon shadow-utils util-linux || exit 2 ;;
   rpm-zypper)
     zypper -n -q install --allow-unsigned-rpm "$pkg/tapeo-x86_64.rpm" xorg-x11-server-Xvfb dbus-1 shadow util-linux || exit 2 ;;
   pacman)

@@ -29,6 +29,8 @@ const arg = n => { const a = process.argv.find(x => x.startsWith(`--${n}=`)); re
 const APP_ID = arg('tapeo-app');
 // tapeo --emoji: Emoji-Fenster (Tastenkürzel Meta + .), eigener kurzer Prozess.
 const EMOJI = !APP_ID && process.argv.includes('--emoji');
+// tapeo --diag: zeigt als JSON, was tapeo auf dieser Oberfläche erkennt und welche Helfer hier gehen; ändert nichts.
+const DIAG = !APP_ID && !EMOJI && process.argv.includes('--diag');
 const BASE = process.env.TAPEO_TEST_HOME || path.join(app.getPath('appData'), 'tapeo');
 const APPS = catalog.load(path.join(BASE, 'apps.json'));
 const ME = APP_ID ? APPS.find(a => a.id === APP_ID) : null;
@@ -937,7 +939,24 @@ async function runEmoji() {
   win.loadFile(path.join(__dirname, 'emoji', 'picker.html'));
 }
 
-if (ME) runApp(); else if (EMOJI) runEmoji(); else if (!APP_ID) runLauncher();
+async function runDiag() {
+  await app.whenReady();
+  const tools = ['xdotool', 'wtype', 'wl-copy', 'wl-paste', 'pactl', 'wpctl', 'gdbus', 'dbus-send', 'pkexec', 'systemd-run', 'xdg-mime', 'gio', 'gsettings',
+    'kwriteconfig6', 'qdbus6', 'spectacle', 'plasma-emojier', 'flameshot', 'gnome-screenshot', 'xfce4-screenshooter', 'journalctl', 'xdg-user-dirs-update'];
+  const safe = f => { try { return f(); } catch (e) { return { error: e.message }; } };
+  const out = {
+    version: app.getVersion(), desktop: desk.names() || '(leer)', session: desk.wayland() ? 'wayland' : 'x11', kde: desk.kde(), gnome: desk.gnome(),
+    platform: app.commandLine.getSwitchValue('ozone-platform') || process.env.ELECTRON_OZONE_PLATFORM_HINT || 'auto',
+    tray: await desk.trayOk(), clip: safe(() => comfort.clipInfo()), emoji: safe(() => emojikey.info()), snip: safe(() => snip.info()),
+    deskdir: safe(() => deskdir.info(BASE)), install: process.env.APPIMAGE ? 'appimage' : (safe(() => updater.pkgKind()) || 'dev'),
+    fuse2: fuseOk(), usernsBlocked: usernsBlocked(), sandbox: !app.commandLine.hasSwitch('no-sandbox'),
+    tools: Object.fromEntries(tools.map(t => [t, desk.has(t)])),
+  };
+  process.stdout.write(JSON.stringify(out, null, 1) + '\n');
+  app.exit(0);
+}
+
+if (DIAG) runDiag(); else if (ME) runApp(); else if (EMOJI) runEmoji(); else if (!APP_ID) runLauncher();
 
 // FUSE 2 für AppImages (Typ 2 braucht fusermount und libfuse.so.2); ohne entpackt die Laufzeit sich selbst.
 function usernsBlocked() {
