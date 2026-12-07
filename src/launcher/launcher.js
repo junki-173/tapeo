@@ -82,8 +82,9 @@ const fmtSince = t => { const d = new Date(t); return d.toLocaleDateString(LOCAL
 function paint(s) {
   S = s;
   setI18n(s);
-  const tiles = $('tiles');
-  tiles.textContent = '';
+  // Eigene Programme (tapaint, eigene Web-Apps) oben, die Microsoft-Apps (sync) im eigenen, optionalen Block.
+  const tiles = $('tiles'), msTiles = $('msTiles');
+  tiles.textContent = ''; msTiles.textContent = '';
   for (const a of s.apps) {
     const b = document.createElement('button');
     b.className = 'tile';
@@ -96,8 +97,9 @@ function paint(s) {
     b.addEventListener('dblclick', () => { clearTimeout(clickT); closePop(); openApp(a); });
     b.addEventListener('contextmenu', e => { e.preventDefault(); tileMenu(a, b, e.clientX, e.clientY); });
     b.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openApp(a); } });
-    tiles.append(b);
+    (a.sync ? msTiles : tiles).append(b);
   }
+  $('progs').hidden = !tiles.childElementCount;
   // Konto
   const ac = s.account;
   $('accPic').hidden = !(ac && ac.pic); if (ac && ac.pic) $('accPic').src = ac.pic;

@@ -1,0 +1,90 @@
+# Installs and starts tapeo on many distributions (Seb, 07.12.2026: "should work everywhere"): builds the AppImage and
+# the .deb/.rpm/.pacman once, then each distribution gets its own container, installs its package plus the AppImage and
+# runs test/distro.mjs as a normal user (launcher, starters, app windows, Chromium sandbox). Results: RESULT lines in
+# the log and a table in the job summary. Weekly, so new distribution releases show up on their own.
+name: Distributions
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+  push:
+    branches: [main]
+    paths: ['package.json', 'package-lock.json', 'src/**', 'test/distro.mjs', 'tools/distro-ci.sh', '.github/workflows/distros.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distros-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq rpm libarchive-tools
+          npm ci --no-audit --no-fund
+          npx electron-builder --linux AppImage deb rpm pacman --publish never
+          mkdir pkg && mv dist/tapeo-x86_64.AppImage dist/tapeo-amd64.deb dist/tapeo-x86_64.rpm dist/tapeo-x86_64.pacman pkg/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg
+          path: pkg/
+          retention-days: 2
+          compression-level: 0
+
+  distro:
+    needs: build
+    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    continue-on-error: ${{ matrix.experimental || false }}
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Debian 12, image: 'debian:12', fam: deb }
+          - { name: Debian 13, image: 'debian:13', fam: deb }
+          - { name: Ubuntu 22.04, image: 'ubuntu:22.04', fam: deb }
+          - { name: Ubuntu 24.04, image: 'ubuntu:24.04', fam: deb }
+          - { name: Ubuntu (newest), image: 'ubuntu:rolling', fam: deb }
+          - { name: Linux Mint 22, image: 'linuxmintd/mint22-amd64', fam: deb, experimental: true }
+          - { name: Fedora 42, image: 'fedora:42', fam: rpm-dnf }
+          - { name: Fedora (newest), image: 'fedora:latest', fam: rpm-dnf }
+          - { name: Fedora Rawhide, image: 'fedora:rawhide', fam: rpm-dnf, experimental: true }
+          - { name: AlmaLinux 9, image: 'almalinux:9', fam: rpm-dnf }
+          - { name: AlmaLinux 10, image: 'almalinux:10', fam: rpm-dnf, experimental: true }
+          - { name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed', fam: rpm-zypper }
+          - { name: openSUSE Leap 15.6, image: 'opensuse/leap:15.6', fam: rpm-zypper }
+          - { name: Arch Linux, image: 'archlinux:latest', fam: pacman }
+          - { name: Manjaro, image: 'manjarolinux/base', fam: pacman, experimental: true }
+          - { name: CachyOS, image: 'cachyos/cachyos:latest', fam: pacman, experimental: true }
+    steps:
+      - name: Tools for checkout
+        run: |
+          if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq tar gzip ca-certificates >/dev/null
+          elif command -v dnf >/dev/null; then dnf install -y -q tar gzip
+          elif command -v zypper >/dev/null; then zypper -n -q install tar gzip
+          elif command -v pacman >/dev/null; then pacman -Sy --noconfirm --needed tar gzip >/dev/null; fi
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: pkg
+      - name: Install and start
+        run: |
+          sh tools/distro-ci.sh "${{ matrix.fam }}" "${{ matrix.name }}" pkg 2>&1 | tee /tmp/out.txt
+          status=$?
+          {
+            echo "### ${{ matrix.name }}"
+            grep '^RESULT ' /tmp/out.txt | sed 's/^RESULT //' | while read -r j; do echo '```json'; echo "$j"; echo '```'; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          ! grep -q '"ok":false' /tmp/out.txt && grep -q '^RESULT ' /tmp/out.txt

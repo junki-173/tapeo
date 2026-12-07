@@ -2,7 +2,7 @@
   "name": "tapeo",
   "productName": "Tapeo",
   "version": "0.0.7",
-  "description": "Unofficial desktop client for Microsoft 365 web apps on Linux",
+  "description": "Desktop Linux Enhancement Suite: small helpers for the Linux desktop, the image editor tapaint and the Microsoft 365 web apps as desktop apps",
   "author": "Sebastian Jung",
   "license": "MIT",
   "main": "src/main.js",
@@ -31,13 +31,13 @@
       "target": [
         "AppImage"
       ],
-      "category": "Office",
+      "category": "Utility",
       "icon": "assets/icons/tapeo.png",
       "artifactName": "tapeo-x86_64.${ext}",
       "maintainer": "Tapeo <noreply@graint.net>",
       "vendor": "Tapeo",
-      "synopsis": "Microsoft 365 web apps as desktop apps",
-      "description": "Unofficial Linux desktop client for the Microsoft 365 web apps. Not affiliated with Microsoft.",
+      "synopsis": "Desktop Linux Enhancement Suite",
+      "description": "Tapeo makes the Linux desktop nicer to use: one clipboard, emoji and snipping shortcuts, sound over the monitor that reconnects itself, the image editor tapaint, and optionally the Microsoft 365 web apps as desktop apps (unofficial, not affiliated with Microsoft).",
       "desktop": {
         "entry": {
           "StartupWMClass": "tapeo-launcher"
@@ -76,5 +76,5 @@
       ]
     }
   },
-  "homepage": "https://tapaint.app/tapeo"
+  "homepage": "https://tapaint.app"
 }

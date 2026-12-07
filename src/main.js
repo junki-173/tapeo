@@ -447,7 +447,7 @@ async function openLocal(file) {
   if (!od.clientId(BASE)) {
     const { dialog } = require('electron');
     const r = await dialog.showMessageBox({ type: 'info', title: 'Tapeo', message: tr('Office-Dateien per Doppelklick sind noch nicht eingerichtet.'),
-      detail: tr('Im Tapeo-Fenster unter „Wie gewohnt“ → „Office-Dateien per Doppelklick“ die Anwendungs-ID eintragen.'), buttons: [tr('Tapeo öffnen'), tr('Schließen')], defaultId: 0 });
+      detail: tr('Im Tapeo-Fenster unter „Microsoft 365“ → „Office-Dateien per Doppelklick“ die Anwendungs-ID eintragen.'), buttons: [tr('Tapeo öffnen'), tr('Schließen')], defaultId: 0 });
     if (r.response === 0) { const [exe, ...pre] = integrate.command(); spawn(exe, pre, { detached: true, stdio: 'ignore' }).unref(); }
     return quitWhenSynced();
   }
@@ -526,7 +526,7 @@ async function runLauncher() {
   };
   const state = () => ({
     lang: i18n.lang, langPref: cfg.lang || '', langs: i18n.LANGS, dict: i18n.dict,
-    apps: APPS.map(a => ({ id: a.id, name: a.name, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
+    apps: APPS.map(a => ({ id: a.id, name: a.name, sync: !!a.sync, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     sound: !!cfg.sound, soundInfo: sound.view(),

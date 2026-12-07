@@ -3,6 +3,7 @@
 // Fenster das richtige Symbol zuzuordnen; ob sie im Startmenü erscheinen, regelt NoDisplay.
 // Zusätzlich auf Wunsch Verknüpfungen auf dem Schreibtisch.
 const fs = require('node:fs');
+const { t: tr } = require('./i18n');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, execFile } = require('node:child_process');
@@ -57,7 +58,10 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
     // Der Starter von tapeo selbst trägt keine Fensterklasse: Plasma vergleicht StartupWMClass zuerst mit dem Namen des
     // Programms hinter dem Fenster, und der ist bei allen Apps „tapeo“. Mit StartupWMClass=tapeo bekamen darum Word & Co.
     // in der Taskleiste das tapeo-Symbol (Seb, 25./26.11.2026). Das Launcher-Fenster findet seinen Starter über den Dateinamen.
-    const t = hide => own ? text(name, '', ico, own.wm, cat, hide).replace(/^Exec=.*$/m, 'Exec=' + q(own.exec)) : text(name, extra, ico, n === 'tapeo' ? '' : n, cat, hide, mimes);
+    const t0 = hide => own ? text(name, '', ico, own.wm, cat, hide).replace(/^Exec=.*$/m, 'Exec=' + q(own.exec)) : text(name, extra, ico, n === 'tapeo' ? '' : n, cat, hide, mimes);
+    // tapeo selbst: Suite-Name als Untertitel im Startmenü (Seb, 07.12.2026: „Desktop Linux Enhancement Suite“).
+    const t = hide => n !== 'tapeo' ? t0(hide) : t0(hide).replace('Terminal=false', 'GenericName=Desktop Linux Enhancement Suite\nComment='
+      + tr('Kleine Helfer für den Linux-Desktop, das Bildprogramm tapaint und Microsoft 365 als Apps') + '\nKeywords=desktop;clipboard;emoji;screenshot;paint;office;\nTerminal=false');
     write(path.join(appDir, n + '.desktop'), t(!menu || !!(own && own.hide)));
     const f = path.join(desk, n + '.desktop');
     if (onDesk.has(n.replace(/^tapeo-/, '')) && n !== 'tapeo') { fs.mkdirSync(desk, { recursive: true }); if (write(f, t(false), 0o755) && !process.env.TAPEO_TEST_DATA) trust(f); }
@@ -69,10 +73,10 @@ function apply(apps, { menu = true, desktop = [], autostart = false } = {}, pick
     try { for (const f of fs.readdirSync(icoDir)) if (new RegExp('^' + n + '(-\\d+)?\\.png$').test(f)) fs.unlinkSync(path.join(icoDir, f)); } catch {}
   }
   const tIco = icon('tapeo', path.join(ICONS, 'tapeo.png'));
-  put('tapeo', 'Tapeo', '', 'Office', tIco);
+  put('tapeo', 'Tapeo', '', 'Utility', tIco);
   // Beim Anmelden im Hintergrund starten (nur das Symbol im Infobereich).
   const auto = path.join(process.env.TAPEO_TEST_DATA ? path.join(process.env.TAPEO_TEST_DATA, 'autostart') : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart'), 'tapeo.desktop');
-  if (autostart) { fs.mkdirSync(path.dirname(auto), { recursive: true }); fs.writeFileSync(auto, text('Tapeo', ' --hidden', tIco, 'tapeo', 'Office', false) + 'X-KDE-autostart-after=panel\nX-GNOME-Autostart-Delay=5\nX-GNOME-Autostart-enabled=true\n'); }
+  if (autostart) { fs.mkdirSync(path.dirname(auto), { recursive: true }); fs.writeFileSync(auto, text('Tapeo', ' --hidden', tIco, 'tapeo', 'Utility', false) + 'X-KDE-autostart-after=panel\nX-GNOME-Autostart-Delay=5\nX-GNOME-Autostart-enabled=true\n'); }
   else { try { fs.unlinkSync(auto); } catch {} }
   for (const a of apps) {
     const src = pick(a.id) || path.join(ICONS, 'web.png');

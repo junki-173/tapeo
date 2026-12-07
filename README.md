@@ -1,37 +1,35 @@
-# Tapeo
+# Tapeo – Desktop Linux Enhancement Suite
 
-**The Windows feel for your Linux desktop.** Tapeo runs Word, Excel, PowerPoint, Outlook, OneNote, OneDrive and
-Teams (the Microsoft 365 web apps) as real desktop apps on Linux – each with its own window, icon and taskbar
-entry, signed in once for all of them. It also brings the small things people miss when they switch from
-Windows, and the image editor [tapaint](https://tapaint.app).
+**Makes your Linux desktop nicer to use.** Tapeo is a small, free suite for Linux desktops: helpers that fix the
+little things people trip over (one clipboard, emoji and snipping shortcuts, silent monitor sound), the image editor
+[tapaint](https://tapaint.app), and – if you want them – the Microsoft 365 web apps as real desktop apps.
 
-Tapeo is unofficial and **not affiliated with Microsoft**. It ships no Microsoft code or logos; the apps are
-Microsoft's own web apps, used with your own Microsoft account.
+Every part is optional, every switch undoes what it did. Works on KDE Plasma, GNOME, Xfce, Cinnamon, Sway and other
+desktops, X11 and Wayland, on Debian/Ubuntu, Fedora/openSUSE, Arch/CachyOS and anything that runs an AppImage.
 
 Download: **[tapaint.app/download](https://tapaint.app/download)** (AppImage, .deb, .rpm, .pacman) ·
 FAQ: [tapaint.app/faq](https://tapaint.app/faq)
 
-## Features
+## What's inside
 
-- **Office apps as desktop apps** – one process, window and icon per app, one shared sign-in
-  (private and work/school accounts).
-- **Office files by double-click** – `.docx`, `.xlsx`, `.pptx` from your file manager open in Word, Excel or
-  PowerPoint, and your changes are saved back to the same local file. This works through a temporary working copy
-  in your OneDrive folder `Tapeo`, which tapeo removes again after closing
-  ([how it works](https://tapaint.app/faq#onedrive)).
-- **The way you are used to** – small helpers for people coming from Windows, each with an on/off switch that
-  undoes everything:
+- **Desktop helpers** – each with an on/off switch that undoes everything:
   - one clipboard (selecting no longer overwrites what you copied)
   - emoji with `Meta + .` that are inserted right away
   - snipping with `Meta + Shift + S`
-  - sound through the monitor (HDMI/DisplayPort) is reconnected when it goes silent, and switched back to your usual output when the monitor wakes from standby
+  - sound through the monitor (HDMI/DisplayPort) is reconnected when it goes silent, and switched back to your usual
+    output when the monitor wakes from standby
   - the desktop folder called `Desktop`
+- **tapaint** – a modern image editor in the spirit of paint.net, installed and updated from the launcher.
+- **Microsoft 365 (optional)** – Word, Excel, PowerPoint, Outlook, OneNote, OneDrive and Teams as desktop apps with
+  their own window, icon and taskbar entry, signed in once for all of them. Office files open by double-click from
+  your file manager and are saved back to the same local file, through a temporary working copy in your OneDrive
+  folder `Tapeo` ([how it works](https://tapaint.app/faq#onedrive)). Unofficial and **not affiliated with
+  Microsoft**; tapeo ships no Microsoft code or logos.
 - **Updates** for itself and for tapaint, from the launcher.
-- **Languages:** English, Deutsch, Français, Español, 中文, 日本語, Русский (follows the system, can be changed in
-  the settings).
+- **Languages:** English, Deutsch, Français, Español, 中文, 日本語, Русский.
 
-Works on KDE Plasma, GNOME and other desktops, X11 and Wayland. Some helpers depend on what your desktop allows;
-the launcher says so on each card.
+Some helpers depend on what your desktop allows; the launcher says so on each card. Tested distributions and
+desktops: [docs/COMPAT.md](docs/COMPAT.md).
 
 ## Build and run
 

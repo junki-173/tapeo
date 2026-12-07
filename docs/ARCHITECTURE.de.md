@@ -1,6 +1,6 @@
-# Tapeo – Aufbau (Deutsch)
+# Tapeo (Desktop Linux Enhancement Suite) – Aufbau (Deutsch)
 
-Unofficial desktop client for Microsoft 365 web apps on Linux. Not affiliated with Microsoft.
+Desktop Linux Enhancement Suite: Desktop-Helfer, tapaint und (optional, inoffiziell, nicht von Microsoft) die Microsoft-365-Web-Apps.
 
 Jede App (Word, Excel, PowerPoint, Outlook, OneNote, OneDrive, Teams, tapaint) läuft als eigenes
 Fenster mit eigenem Symbol; angemeldet wird einmal für alle.

@@ -9,27 +9,13 @@
 <body>
 <header>
   <img id="logo" alt="">
-  <div class="htxt"><h1>Tapeo</h1><p class="sub">Office und mehr wie unter Windows · inoffiziell, nicht von Microsoft</p></div>
+  <div class="htxt"><h1>Tapeo</h1><p class="sub"><span data-noi18n>Desktop Linux Enhancement Suite</span> · frei und quelloffen</p></div>
   <button id="updChip" class="chipbtn" hidden></button>
   <button id="gear" class="iconbtn" title="Einstellungen" aria-label="Einstellungen">⚙</button>
 </header>
 <main id="home">
-  <section id="tiles" aria-label="Apps"></section>
-  <section class="card acc" id="accCard">
-    <div class="avatar" id="accAv"><img id="accPic" alt="" hidden><span id="accInit"></span></div>
-    <div class="accTxt"><b id="accName"></b><span id="accMail" class="mut"></span><span id="accSince" class="mut"></span></div>
-    <div class="row accBtns">
-      <button id="login">Anmelden</button>
-      <button id="account" class="quiet small">Konto verwalten</button>
-      <button id="logout" class="quiet small">Abmelden</button>
-    </div>
-    <div class="accFoot" id="accFoot" hidden>
-      <span id="accKind" class="mut"></span>
-      <span class="accDrive" id="accDrive" hidden><span id="accQt" class="mut"></span><span class="qbar" id="accQ"><i></i></span></span>
-    </div>
-  </section>
-  <section id="feats" aria-label="Wie gewohnt">
-    <h2 class="fhead">Wie gewohnt <span class="mut">· kleine Helfer für alle, die von Windows kommen</span></h2>
+  <section id="feats" aria-label="Desktop-Helfer">
+    <h2 class="fhead">Desktop-Helfer <span class="mut">· jeder Schalter lässt sich rückgängig machen</span></h2>
     <div class="fgrid">
       <div class="feat" id="fClip">
         <span class="fico fc-clip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5" fill="none" stroke="#fff" stroke-width="2"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.3" fill="#fff"/><path d="M8.5 11h7M8.5 14.5h7M8.5 18h4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></span>
@@ -50,13 +36,6 @@
         <span class="ftx"><b>Ausschnitt mit Meta + Umschalt + S</b><span>Bereich aufziehen, schon liegt das Bild in der Zwischenablage.</span></span>
         <input type="checkbox" id="snip" class="sw" aria-label="Ausschnitt mit Meta + Umschalt + S">
         <div class="fmore"><p>Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo bringt kein eigenes Werkzeug mit, sondern legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche. Ausschalten gibt das Kürzel zurück.</p><p class="fhow" id="snipHow"></p></div>
-      </div>
-      <div class="feat" id="fOffice">
-        <span class="fico fc-office"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.8h8l4.5 4.5V20a1.6 1.6 0 0 1-1.6 1.6H6A1.6 1.6 0 0 1 4.4 20V4.4A1.6 1.6 0 0 1 6 2.8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M13.8 3v4.6h4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 12.2l1.3 5 1.6-3.6 1.6 3.6 1.3-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span class="ftx"><b>Office-Dateien per Doppelklick</b><span>.docx, .xlsx, .pptx öffnen in Word, Excel, PowerPoint.</span></span>
-        <input type="checkbox" id="office" class="sw" aria-label="Office-Dateien per Doppelklick">
-        <div class="fmore"><p>Ein Doppelklick im Dateimanager öffnet die Datei im passenden Office-Fenster, und deine Änderungen landen wieder in derselben Datei. Dafür legt tapeo eine Arbeitskopie in deinen OneDrive-Ordner „Tapeo“ und räumt sie wieder weg, sobald Office nach dem Schließen fertig gespeichert hat. Schließen und gleich wieder öffnen ist kein Problem.</p><p class="fhow" id="officeHow"></p><button class="flink" data-url="https://tapaint.app/faq#onedrive">Wie das über OneDrive genau funktioniert →</button>
-          <span class="fid" id="officeId" hidden><input type="text" id="msId" placeholder="Anwendungs-ID (Client), z. B. 1a2b3c4d-…" spellcheck="false" autocomplete="off"><button id="msSave" class="small">Speichern</button></span></div>
       </div>
       <div class="feat" id="fSound">
         <span class="fico fc-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg></span>
@@ -82,6 +61,36 @@
           <p><b>Rückgängig:</b> Schalter aus, und alles ist wie vorher. Unter KDE zeigt der Desktop den neuen Namen ganz erst nach dem nächsten Anmelden.</p>
           <p class="fhow" id="deskHow"></p>
         </div>
+      </div>
+    </div>
+  </section>
+  <section id="progs" aria-label="Programme">
+    <h2 class="fhead">Programme</h2>
+    <div id="tiles" class="tiles"></div>
+  </section>
+  <section id="ms" aria-label="Microsoft 365">
+    <h2 class="fhead"><span data-noi18n>Microsoft 365</span> <span class="mut">· optional, inoffiziell, nicht von Microsoft</span></h2>
+    <div id="msTiles" class="tiles"></div>
+  <section class="card acc" id="accCard">
+    <div class="avatar" id="accAv"><img id="accPic" alt="" hidden><span id="accInit"></span></div>
+    <div class="accTxt"><b id="accName"></b><span id="accMail" class="mut"></span><span id="accSince" class="mut"></span></div>
+    <div class="row accBtns">
+      <button id="login">Anmelden</button>
+      <button id="account" class="quiet small">Konto verwalten</button>
+      <button id="logout" class="quiet small">Abmelden</button>
+    </div>
+    <div class="accFoot" id="accFoot" hidden>
+      <span id="accKind" class="mut"></span>
+      <span class="accDrive" id="accDrive" hidden><span id="accQt" class="mut"></span><span class="qbar" id="accQ"><i></i></span></span>
+    </div>
+  </section>
+    <div class="fgrid">
+        <div class="feat" id="fOffice">
+        <span class="fico fc-office"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.8h8l4.5 4.5V20a1.6 1.6 0 0 1-1.6 1.6H6A1.6 1.6 0 0 1 4.4 20V4.4A1.6 1.6 0 0 1 6 2.8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M13.8 3v4.6h4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 12.2l1.3 5 1.6-3.6 1.6 3.6 1.3-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="ftx"><b>Office-Dateien per Doppelklick</b><span>.docx, .xlsx, .pptx öffnen in Word, Excel, PowerPoint.</span></span>
+        <input type="checkbox" id="office" class="sw" aria-label="Office-Dateien per Doppelklick">
+        <div class="fmore"><p>Ein Doppelklick im Dateimanager öffnet die Datei im passenden Office-Fenster, und deine Änderungen landen wieder in derselben Datei. Dafür legt tapeo eine Arbeitskopie in deinen OneDrive-Ordner „Tapeo“ und räumt sie wieder weg, sobald Office nach dem Schließen fertig gespeichert hat. Schließen und gleich wieder öffnen ist kein Problem.</p><p class="fhow" id="officeHow"></p><button class="flink" data-url="https://tapaint.app/faq#onedrive">Wie das über OneDrive genau funktioniert →</button>
+          <span class="fid" id="officeId" hidden><input type="text" id="msId" placeholder="Anwendungs-ID (Client), z. B. 1a2b3c4d-…" spellcheck="false" autocomplete="off"><button id="msSave" class="small">Speichern</button></span></div>
       </div>
     </div>
   </section>
@@ -132,7 +141,7 @@
   <div class="wbox">
     <img id="wlogo" alt="">
     <h2>Willkommen bei Tapeo</h2>
-    <p>Word, Excel, PowerPoint, Outlook und die anderen Apps von Microsoft Office als richtige Programme auf deinem Linux-Desktop. Welche Symbole sollen sie bekommen?</p>
+    <p>Tapeo macht deinen Linux-Desktop angenehmer: kleine Helfer, das Bildprogramm tapaint und, wenn du magst, die Apps von Microsoft Office als richtige Programme. Welche Symbole sollen die Office-Apps bekommen?</p>
     <div class="wopts">
       <button id="wTapsi" class="wopt">
         <span class="wprev" id="wPrev"></span>
