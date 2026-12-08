@@ -111,7 +111,7 @@ jobs:
           - { name: 'Plasma 6 · Fedora', image: 'fedora:latest', session: plasma6-fedora }
           - { name: 'Plasma 5 · Kubuntu 24.04', image: 'ubuntu:24.04', session: plasma5-kubuntu }
           - { name: 'GNOME · Ubuntu 24.04', image: 'ubuntu:24.04', session: gnome-ubuntu }
-          - { name: 'Cinnamon · Mint 22', image: 'linuxmintd/mint22-amd64', session: cinnamon-mint }
+          - { name: 'Cinnamon · Mint 22', image: 'linuxmintd/mint22-amd64', session: cinnamon-mint, experimental: true }
           - { name: 'Xfce · Debian 13', image: 'debian:13', session: xfce-debian }
           - { name: 'MATE · Ubuntu 24.04', image: 'ubuntu:24.04', session: mate-ubuntu }
           - { name: 'Sway · Arch', image: 'archlinux:latest', session: sway-arch }

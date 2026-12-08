@@ -48,12 +48,12 @@ helper on through the same code the launcher uses and then checks the result fro
 | KDE Plasma 6 (Wayland) | Arch, Fedora | ✓ mirrored | ✓ set by tapeo | ✓ set by tapeo (Spectacle) |
 | KDE Plasma 5 (X11) | Kubuntu 24.04 | ✓ mirrored | ✓ set, key press ✓ | ✓ set, key press ✓ (Spectacle) |
 | GNOME 46 (Wayland) | Ubuntu 24.04 | middle-click paste off instead | ✓ set by tapeo | ✓ GNOME's screenshot bar |
-| Cinnamon (X11) | Linux Mint 22 | ✓ mirrored | ✓ set, key press ✓ | ✓ set, key press ✓ (gnome-screenshot) |
+| Cinnamon (X11) | Linux Mint 22 | ✓ mirrored | ✓ set, key press ✓ | ✓ set; key press only sometimes in the container (gnome-screenshot) |
 | Xfce (X11) | Debian 13 | ✓ mirrored | ✓ set, key press ✓ | ✓ set, key press ✓ (flameshot) |
 | MATE (X11) | Ubuntu 24.04 | ✓ mirrored | ✓ set, key press ✓ | ✓ set, key press ✓ (flameshot) |
 | Sway (Wayland) | Arch | ✓ mirrored | ✓ set, key press ✓ | ✓ set, key press ✓ (flameshot) |
 
-Key presses cannot be simulated on KWin (Wayland) and GNOME in a container; there the test stops at “registered in
+On Cinnamon in the container, `Super + Shift + S` reaches tapeo's shortcut only in some runs (other letters with Super + Shift always do), so that job does not fail the workflow; on a real Mint it is unverified. Key presses cannot be simulated on KWin (Wayland) and GNOME in a container; there the test stops at “registered in
 the shortcut service on the right command”. Hyprland and labwc are supported by the same code as Sway, but not in
 the weekly test.
 
