@@ -39,6 +39,9 @@ async function press(k) {
 
 async function run({ only, cfg, base }) {
   const res = { desktop: desk.names(), session: desk.wayland() ? 'wayland' : 'x11', checks: [] };
+  // Werkzeugwahl mitprüfen: TAPEO_SNIP_TOOL=spectacle testet Spectacle statt des Werkzeugs der Oberfläche.
+  require('./snip').setPref(process.env.TAPEO_SNIP_TOOL || (cfg && cfg.snipTool) || 'native');
+  if (process.env.TAPEO_SNIP_TOOL) res.snipTool = process.env.TAPEO_SNIP_TOOL;
   const check = (feature, what, ok, detail) => {
     res.checks.push({ feature, what, ok: !!ok, detail: detail || undefined });
     process.stdout.write(`${ok ? 'ok    ' : 'FEHLER'} ${feature}: ${what}${detail ? ' (' + String(detail).slice(0, 200) + ')' : ''}\n`);

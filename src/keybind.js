@@ -7,6 +7,8 @@
 //   sway      swaymsg bindsym (gilt bis zum Abmelden; tapeo setzt es bei jedem Start neu, refresh())
 //   hyprland  hyprctl keyword bind (ebenso)
 //   labwc     eigener, markierter Block in ~/.config/labwc/rc.xml + labwc --reconfigure
+//   gnome     gsettings media-keys custom-keybindings (eigener Pfad /…/custom-keybindings/tapeo-<id>/); nur für Fälle,
+//             die nicht schon eigene GNOME-Wege haben (z. B. Spectacle als Ausschnitt-Werkzeug statt der GNOME-Leiste)
 // Belegte das Kürzel vorher etwas anderes, wird das gemerkt (keybind-<id>.json) und beim Ausschalten zurückgelegt.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,6 +32,7 @@ function backend() {
   if ((is('sway') || process.env.SWAYSOCK) && desk.has('swaymsg')) { swaySock(); return 'sway'; }
   if ((is('hyprland') || process.env.HYPRLAND_INSTANCE_SIGNATURE) && desk.has('hyprctl')) return 'hyprland';
   if (is('labwc') && desk.has('labwc')) return 'labwc';
+  if (desk.gnome() && desk.has('gsettings')) return 'gnome';
   return null;
 }
 // Kürzel als { shift, key } mit Super/Meta immer dabei; key ist ein X-Keysym-Name ('period', 's').
@@ -40,6 +43,7 @@ const fmt = {
   sway: k => 'Mod4+' + (k.shift ? 'Shift+' : '') + k.key,
   hyprland: k => (k.shift ? 'SUPER SHIFT' : 'SUPER') + ',' + k.key,
   labwc: k => 'W-' + (k.shift ? 'S-' : '') + k.key,
+  gnome: k => '<Super>' + (k.shift ? '<Shift>' : '') + k.key,
 };
 const label = k => 'Meta + ' + (k.shift ? 'Umschalt + ' : '') + ({ period: '.' }[k.key] || k.key.toUpperCase());
 
@@ -63,6 +67,10 @@ async function cinReload(id, want) {
   await run('gsettings', ['set', CIN, 'custom-list', gvStr(next)]);
 }
 const cinItem = id => `${CIN}.custom-keybinding:/org/cinnamon/desktop/keybindings/custom-keybindings/tapeo-${id}/`;
+const GN = 'org.gnome.settings-daemon.plugins.media-keys';
+const gnPath = id => `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/tapeo-${id}/`;
+const gnItem = id => `${GN}.custom-keybinding:${gnPath(id)}`;
+const gvOne = s => { const m = (s || '').trim().match(/^'((?:[^'\\]|\\.)*)'$/); return m ? m[1].replace(/\\(.)/g, '$1') : null; };
 const mateItem = id => `org.mate.control-center.keybinding:/org/mate/desktop/keybindings/tapeo-${id}/`;
 const LABWC = () => path.join(cfgHome(), 'labwc', 'rc.xml');
 const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -98,6 +106,12 @@ async function bind(id, name, key, cmd) {
       const r = await run('hyprctl', ['keyword', 'bind', k + ',exec,' + cmd]);
       if (!ok(r) || /error|invalid/i.test(r)) throw new Error('hyprctl: ' + (r || '').trim());
       writeMemo(id, { hypr: k, cmd });
+    } else if (b === 'gnome') {
+      await run('gsettings', ['set', gnItem(id), 'name', gq(name)]);
+      await run('gsettings', ['set', gnItem(id), 'command', gq(cmd)]);
+      await run('gsettings', ['set', gnItem(id), 'binding', gq(k)]);
+      const list = gvList(await run('gsettings', ['get', GN, 'custom-keybindings']));
+      if (!list.includes(gnPath(id))) await run('gsettings', ['set', GN, 'custom-keybindings', gvStr([...list, gnPath(id)])]);
     } else if (b === 'labwc') {
       labwcWrite(id, `<keybind key="${k}"><action name="Execute" command="${xmlEsc(cmd)}" /></keybind>`);
       await run('labwc', ['--reconfigure']);
@@ -126,6 +140,10 @@ async function unbind(id, key) {
       await run('swaymsg', ['--', 'unbindsym', k]);
     } else if (b === 'hyprland') {
       await run('hyprctl', ['keyword', 'unbind', k]);
+    } else if (b === 'gnome') {
+      const list = gvList(await run('gsettings', ['get', GN, 'custom-keybindings']));
+      await run('gsettings', ['set', GN, 'custom-keybindings', gvStr(list.filter(x => x !== gnPath(id)))]);
+      for (const f of ['name', 'command', 'binding']) await run('gsettings', ['reset', gnItem(id), f]);
     } else if (b === 'labwc') {
       labwcWrite(id, null); await run('labwc', ['--reconfigure']);
     }
@@ -156,6 +174,9 @@ async function query(id, key) {
       const [mods, key2] = k.split(',');
       const hit = j.find(x => x.key === key2 && x.dispatcher === 'exec' && (x.modmask === (mods.includes('SHIFT') ? 65 : 64)));
       cmd = hit ? hit.arg : null;
+    } else if (b === 'gnome') {
+      const list = gvList(await run('gsettings', ['get', GN, 'custom-keybindings']));
+      if (list.includes(gnPath(id)) && gvOne(await run('gsettings', ['get', gnItem(id), 'binding'])) === k) cmd = gvOne(await run('gsettings', ['get', gnItem(id), 'command']));
     } else if (b === 'labwc') {
       const t = fs.readFileSync(LABWC(), 'utf8');
       const i = t.indexOf(lwStart(id)), j = t.indexOf(lwEnd(id));

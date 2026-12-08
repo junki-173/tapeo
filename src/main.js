@@ -52,6 +52,7 @@ const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
 let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true, sound: false };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
+snip.setPref(cfg.snipTool);
 // Sprache: Einstellung im Launcher, sonst die des Systems (i18n.js).
 i18n.setLang(cfg.lang || '');
 // Frühere Fassung: ein Schalter für alle.
@@ -531,7 +532,7 @@ async function runLauncher() {
   const state = () => ({
     lang: i18n.lang, langPref: cfg.lang || '', langs: i18n.LANGS, dict: i18n.dict,
     apps: APPS.map(a => ({ id: a.id, name: a.name, sync: !!a.sync, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), snipChoice: (() => { try { return snip.choice(); } catch { return { show: false }; } })(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     sound: !!cfg.sound, soundInfo: sound.view(),
     verify: (() => { try { const v = require('./verified').state(); return { ...v, hidden: cfg.unverifiedOk === v.key }; } catch { return null; } })(),
@@ -712,6 +713,20 @@ async function runLauncher() {
         // Beim ersten Einschalten auch die Office-Symbole für die Dateien (abwählbar unter Einstellungen → Symbole).
         if (on && !cfg.fileIconsSet) { cfg.fileIconsSet = true; save(); try { fileIcons(['word', 'excel', 'powerpoint']); } catch {} } } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: tr('Ging nicht: {0}', e.message) }; }
       send(); return r;
+    }
+    if (what === 'snipTool') {
+      // Werkzeug für den Ausschnitt wählen; Spectacle wird auf Wunsch über die Paketverwaltung installiert.
+      const want = on === 'spectacle' ? 'spectacle' : 'native';
+      if (want === 'spectacle' && !desk.has('spectacle')) {
+        const r = await require('./sysinstall').install(['spectacle']);
+        if (!r.ok) { send(); return { ok: false, msg: r.cancelled ? tr('Installation abgebrochen.') : tr('Spectacle ließ sich nicht installieren: {0}', r.msg) }; }
+      }
+      if (cfg.snip) await snip.off();
+      cfg.snipTool = want; snip.setPref(want); save();
+      let ok = true; if (cfg.snip) ok = await snip.on();
+      send();
+      if (!ok) return { ok: false, msg: snip.info().how };
+      return { ok: true, msg: want === 'spectacle' ? tr('Meta + Umschalt + S nimmt jetzt Spectacle.') : tr('Meta + Umschalt + S nimmt jetzt das Werkzeug deiner Oberfläche.') };
     }
     if (what === 'snip') {
       const ok = on ? await snip.on() : (await snip.off(), true);

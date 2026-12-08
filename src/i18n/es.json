@@ -259,7 +259,6 @@
  "Emoji-Board bleibt nach dem Einfügen offen (wie die Pinnnadel oben links im Board)": "El panel de emoji sigue abierto tras insertar (como la chincheta arriba a la izquierda del panel)",
  "Wie Win + . unter Windows: Meta + . öffnet die Emoji-Auswahl, ein Klick oder Enter setzt das Emoji direkt in den Text, in dem du gerade schreibst. Ausschalten gibt das Kürzel an deine Oberfläche zurück.": "Como Win + . en Windows: Meta + . abre el selector de emoji, un clic o Intro pone el emoji directamente en el texto que escribes. Desactivarlo devuelve el atajo a tu escritorio.",
  "Bereich aufziehen, schon liegt das Bild in der Zwischenablage.": "Marca una zona y la imagen ya está en el portapapeles.",
- "Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo bringt kein eigenes Werkzeug mit, sondern legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche. Ausschalten gibt das Kürzel zurück.": "Como la Herramienta Recortes de Windows (Win + Mayús + S). tapeo no trae herramienta propia, sino que asigna el atajo a la herramienta de capturas de tu escritorio. Desactivarlo devuelve el atajo.",
  ".docx, .xlsx, .pptx öffnen in Word, Excel, PowerPoint.": ".docx, .xlsx, .pptx se abren en Word, Excel, PowerPoint.",
  "Ein Doppelklick im Dateimanager öffnet die Datei im passenden Office-Fenster, und deine Änderungen landen wieder in derselben Datei. Dafür legt tapeo eine Arbeitskopie in deinen OneDrive-Ordner „Tapeo“ und räumt sie wieder weg, sobald Office nach dem Schließen fertig gespeichert hat. Schließen und gleich wieder öffnen ist kein Problem.": "Un doble clic en el gestor de archivos abre el archivo en la ventana de Office correspondiente, y tus cambios vuelven al mismo archivo. Para ello, tapeo pone una copia de trabajo en tu carpeta de OneDrive «Tapeo» y la retira en cuanto Office termina de guardar tras cerrar. Cerrar y volver a abrir enseguida no es problema.",
  "Wie das über OneDrive genau funktioniert →": "Cómo funciona exactamente a través de OneDrive →",
@@ -318,5 +317,19 @@
  "Für deine Kombination ist tapeo nicht verifiziert": "tapeo no está verificado para tu combinación",
  "Problem melden": "Informar de un problema",
  "nicht geprüft": "no probado",
- "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "Es probable que tapeo funcione aquí, pero algunas ayudas pueden faltar o comportarse distinto. Si algo no funciona, infórmalo y tu combinación entrará en la lista."
+ "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "Es probable que tapeo funcione aquí, pero algunas ayudas pueden faltar o comportarse distinto. Si algo no funciona, infórmalo y tu combinación entrará en la lista.",
+ "Installation abgebrochen.": "Instalación cancelada.",
+ "Meta + Umschalt + S nimmt jetzt Spectacle.": "Meta + Mayús + S ahora usa Spectacle.",
+ "Meta + Umschalt + S nimmt jetzt das Werkzeug deiner Oberfläche.": "Meta + Mayús + S ahora usa la herramienta de tu escritorio.",
+ "Meta + Umschalt + S startet Spectacle: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage. Spectacle meldet sich kurz und bietet Speichern an.": "Meta + Mayús + S inicia Spectacle: marca un área y la imagen queda al instante en el portapapeles. Spectacle avisa brevemente y ofrece guardarla.",
+ "Spectacle ist nicht installiert. Im Terminal: {0}": "Spectacle no está instalado. En una terminal: {0}",
+ "Spectacle ist nicht installiert.": "Spectacle no está instalado.",
+ "Spectacle ist noch nicht installiert. Bei der Wahl installiert tapeo es, dein System fragt dafür nach dem Passwort.": "Spectacle aún no está instalado. Si lo eliges, tapeo lo instala y tu sistema te pedirá la contraseña.",
+ "Spectacle ließ sich nicht installieren: {0}": "No se pudo instalar Spectacle: {0}",
+ "Spectacle wird installiert …": "Instalando Spectacle …",
+ "Werkzeug deiner Oberfläche ({0})": "Herramienta de tu escritorio ({0})",
+ "Werkzeug deiner Oberfläche": "Herramienta de tu escritorio",
+ "Werkzeug": "Herramienta",
+ "tapeo-Empfehlung": "recomendado por tapeo",
+ "Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche oder, wenn du willst, auf Spectacle. Ausschalten gibt das Kürzel zurück.": "Como la Herramienta Recortes de Windows (Win + Mayús + S). tapeo pone el atajo en la herramienta de capturas de tu escritorio o, si quieres, en Spectacle. Al desactivarlo, el atajo vuelve a ser como antes."
 }

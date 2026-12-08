@@ -138,3 +138,8 @@ button.flink:hover { text-decoration:underline; }
 
 .card.warn { border:1px solid #e0a13a; background:color-mix(in srgb, #e0a13a 10%, var(--card, #fff)); display:grid; gap:6px; }
 .card.warn p { margin:0; font-size:13px; }
+
+.tchoice { display:grid; gap:4px; font-size:12.5px; padding-top:4px; }
+.tchoice label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+.tchoice em.rec { font-style:normal; font-size:11px; padding:1px 6px; border-radius:8px; background:color-mix(in srgb, var(--acc, #3b7be0) 15%, transparent); color:var(--acc, #3b7be0); }
+.tchoice small:empty { display:none; }

@@ -18,7 +18,7 @@ case "$s" in
   plasma5-kubuntu) apt kwin-x11 libkf5globalaccel-bin kde-spectacle xvfb xdotool xclip || exit 2 ;;
   gnome-ubuntu)    apt libglib2.0-bin mutter gnome-shell-common gnome-settings-daemon-common gsettings-desktop-schemas dconf-cli wl-clipboard || exit 2 ;;
   cinnamon-mint)   apt libglib2.0-bin cinnamon xvfb xdotool xclip gnome-screenshot || exit 2 ;;
-  xfce-debian)     apt xfwm4 xfce4-settings xfconf xfce4-screenshooter xvfb xdotool xclip || exit 2 ;;
+  xfce-debian)     apt xfwm4 xfce4-settings xfconf xfce4-screenshooter kde-spectacle xvfb xdotool xclip || exit 2 ;;  # Spectacle: Werkzeugwahl mitprüfen
   mate-ubuntu)     apt libglib2.0-bin marco mate-settings-daemon mate-control-center xvfb xdotool xclip flameshot || exit 2 ;;
   *) echo "unbekannte Sitzung $s"; exit 2 ;;
 esac
@@ -56,6 +56,9 @@ case "$s" in
 esac
 /opt/Tapeo/tapeo --diag 2>/dev/null | tr -d '\n' | sed 's/^/DIAG /'; echo
 /opt/Tapeo/tapeo --selftest 2>/dev/null; rc=$?
+# Werkzeugwahl „Spectacle“ (tapeo-Empfehlung) zusätzlich prüfen, wo Spectacle installiert ist und nicht ohnehin KDE läuft
+case "$1" in plasma*) ;; *) if command -v spectacle >/dev/null; then
+  echo "--- Ausschnitt mit Spectacle"; TAPEO_SNIP_TOOL=spectacle /opt/Tapeo/tapeo --selftest=snip 2>/dev/null || rc=1; fi ;; esac
 echo "--- Oberfläche (Ende des Protokolls)"; tail -15 /tmp/de.log
 echo "--- tapeo (Ende des Protokolls)"; tail -20 $HOME/.config/tapeo/tapeo.log 2>/dev/null
 exit $rc

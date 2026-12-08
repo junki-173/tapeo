@@ -259,7 +259,6 @@
  "Emoji-Board bleibt nach dem Einfügen offen (wie die Pinnnadel oben links im Board)": "挿入後も絵文字ボードを開いたままにする（ボード左上のピンと同じ）",
  "Wie Win + . unter Windows: Meta + . öffnet die Emoji-Auswahl, ein Klick oder Enter setzt das Emoji direkt in den Text, in dem du gerade schreibst. Ausschalten gibt das Kürzel an deine Oberfläche zurück.": "Windows の Win + . と同じです。Meta + . で絵文字ピッカーが開き、クリックか Enter で入力中のテキストに直接入ります。オフにするとショートカットはデスクトップに戻ります。",
  "Bereich aufziehen, schon liegt das Bild in der Zwischenablage.": "範囲をドラッグすれば、画像はもうクリップボードに。",
- "Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo bringt kein eigenes Werkzeug mit, sondern legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche. Ausschalten gibt das Kürzel zurück.": "Windows の Snipping Tool（Win + Shift + S）と同じです。tapeo は独自のツールを持たず、デスクトップのスクリーンショットツールにショートカットを割り当てます。オフにするとショートカットは元に戻ります。",
  ".docx, .xlsx, .pptx öffnen in Word, Excel, PowerPoint.": ".docx、.xlsx、.pptx が Word、Excel、PowerPoint で開きます。",
  "Ein Doppelklick im Dateimanager öffnet die Datei im passenden Office-Fenster, und deine Änderungen landen wieder in derselben Datei. Dafür legt tapeo eine Arbeitskopie in deinen OneDrive-Ordner „Tapeo“ und räumt sie wieder weg, sobald Office nach dem Schließen fertig gespeichert hat. Schließen und gleich wieder öffnen ist kein Problem.": "ファイルマネージャーでダブルクリックすると、対応する Office ウィンドウでファイルが開き、変更は同じファイルに戻ります。そのために tapeo は OneDrive の「Tapeo」フォルダーに作業用コピーを置き、閉じた後に Office の保存が終わり次第片付けます。閉じてすぐに開き直しても問題ありません。",
  "Wie das über OneDrive genau funktioniert →": "OneDrive を使った詳しい仕組み →",
@@ -318,5 +317,19 @@
  "Für deine Kombination ist tapeo nicht verifiziert": "この組み合わせでは tapeo は未検証です",
  "Problem melden": "問題を報告",
  "nicht geprüft": "未テスト",
- "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "tapeo はおそらく動きますが、一部のヘルパーが使えなかったり動作が異なることがあります。うまくいかない場合は報告してください。その組み合わせをリストに追加します。"
+ "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "tapeo はおそらく動きますが、一部のヘルパーが使えなかったり動作が異なることがあります。うまくいかない場合は報告してください。その組み合わせをリストに追加します。",
+ "Installation abgebrochen.": "インストールを中止しました。",
+ "Meta + Umschalt + S nimmt jetzt Spectacle.": "Meta + Shift + S は Spectacle を使うようになりました。",
+ "Meta + Umschalt + S nimmt jetzt das Werkzeug deiner Oberfläche.": "Meta + Shift + S はデスクトップのツールを使うようになりました。",
+ "Meta + Umschalt + S startet Spectacle: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage. Spectacle meldet sich kurz und bietet Speichern an.": "Meta + Shift + S で Spectacle が起動します。範囲をドラッグすると画像がすぐクリップボードに入ります。Spectacle が短く知らせ、保存もできます。",
+ "Spectacle ist nicht installiert. Im Terminal: {0}": "Spectacle がインストールされていません。ターミナルで：{0}",
+ "Spectacle ist nicht installiert.": "Spectacle がインストールされていません。",
+ "Spectacle ist noch nicht installiert. Bei der Wahl installiert tapeo es, dein System fragt dafür nach dem Passwort.": "Spectacle はまだインストールされていません。選ぶと tapeo がインストールし、システムがパスワードを求めます。",
+ "Spectacle ließ sich nicht installieren: {0}": "Spectacle をインストールできませんでした：{0}",
+ "Spectacle wird installiert …": "Spectacle をインストールしています …",
+ "Werkzeug deiner Oberfläche ({0})": "デスクトップのツール（{0}）",
+ "Werkzeug deiner Oberfläche": "デスクトップのツール",
+ "Werkzeug": "ツール",
+ "tapeo-Empfehlung": "tapeo のおすすめ",
+ "Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche oder, wenn du willst, auf Spectacle. Ausschalten gibt das Kürzel zurück.": "Windows の切り取り＆スケッチ（Win + Shift + S）と同じです。tapeo はショートカットをデスクトップのスクリーンショットツール、または希望すれば Spectacle に割り当てます。オフにすると元に戻ります。"
 }

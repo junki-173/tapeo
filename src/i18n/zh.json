@@ -259,7 +259,6 @@
  "Emoji-Board bleibt nach dem Einfügen offen (wie die Pinnnadel oben links im Board)": "插入后表情面板保持打开（与面板左上角的图钉相同）",
  "Wie Win + . unter Windows: Meta + . öffnet die Emoji-Auswahl, ein Klick oder Enter setzt das Emoji direkt in den Text, in dem du gerade schreibst. Ausschalten gibt das Kürzel an deine Oberfläche zurück.": "就像 Windows 上的 Win + .：Meta + . 打开表情选择器，单击或按 Enter 将表情直接放入你正在输入的文字中。关闭后快捷键归还给你的桌面。",
  "Bereich aufziehen, schon liegt das Bild in der Zwischenablage.": "框选一块区域，图片就已在剪贴板中。",
- "Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo bringt kein eigenes Werkzeug mit, sondern legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche. Ausschalten gibt das Kürzel zurück.": "就像 Windows 上的截图工具（Win + Shift + S）。tapeo 不自带工具，而是把快捷键指定给你桌面的截图工具。关闭后快捷键归还。",
  ".docx, .xlsx, .pptx öffnen in Word, Excel, PowerPoint.": ".docx、.xlsx、.pptx 在 Word、Excel、PowerPoint 中打开。",
  "Ein Doppelklick im Dateimanager öffnet die Datei im passenden Office-Fenster, und deine Änderungen landen wieder in derselben Datei. Dafür legt tapeo eine Arbeitskopie in deinen OneDrive-Ordner „Tapeo“ und räumt sie wieder weg, sobald Office nach dem Schließen fertig gespeichert hat. Schließen und gleich wieder öffnen ist kein Problem.": "在文件管理器中双击即可在对应的 Office 窗口中打开文件，你的更改会回到同一个文件中。为此，tapeo 会在你的 OneDrive 文件夹“Tapeo”中放一份工作副本，并在关闭后 Office 保存完毕时将其删除。关闭后立即重新打开也没问题。",
  "Wie das über OneDrive genau funktioniert →": "通过 OneDrive 的具体工作方式 →",
@@ -318,5 +317,19 @@
  "Für deine Kombination ist tapeo nicht verifiziert": "tapeo 尚未针对你的组合进行验证",
  "Problem melden": "报告问题",
  "nicht geprüft": "未测试",
- "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "tapeo 在这里大概可以运行，但个别助手可能缺失或表现不同。如果有问题，请报告，你的组合就会加入列表。"
+ "tapeo startet hier vermutlich, aber einzelne Helfer können fehlen oder anders reagieren. Wenn etwas nicht geht, melde es bitte, dann kommt deine Kombination auf die Liste.": "tapeo 在这里大概可以运行，但个别助手可能缺失或表现不同。如果有问题，请报告，你的组合就会加入列表。",
+ "Installation abgebrochen.": "安装已取消。",
+ "Meta + Umschalt + S nimmt jetzt Spectacle.": "Meta + Shift + S 现在使用 Spectacle。",
+ "Meta + Umschalt + S nimmt jetzt das Werkzeug deiner Oberfläche.": "Meta + Shift + S 现在使用桌面自带的工具。",
+ "Meta + Umschalt + S startet Spectacle: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage. Spectacle meldet sich kurz und bietet Speichern an.": "Meta + Shift + S 启动 Spectacle：拖出区域，图片立即进入剪贴板。Spectacle 会短暂提示并提供保存。",
+ "Spectacle ist nicht installiert. Im Terminal: {0}": "Spectacle 未安装。在终端中运行：{0}",
+ "Spectacle ist nicht installiert.": "Spectacle 未安装。",
+ "Spectacle ist noch nicht installiert. Bei der Wahl installiert tapeo es, dein System fragt dafür nach dem Passwort.": "Spectacle 尚未安装。选择后 tapeo 会安装它，系统会要求输入密码。",
+ "Spectacle ließ sich nicht installieren: {0}": "无法安装 Spectacle：{0}",
+ "Spectacle wird installiert …": "正在安装 Spectacle …",
+ "Werkzeug deiner Oberfläche ({0})": "桌面自带的工具（{0}）",
+ "Werkzeug deiner Oberfläche": "桌面自带的工具",
+ "Werkzeug": "工具",
+ "tapeo-Empfehlung": "tapeo 推荐",
+ "Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche oder, wenn du willst, auf Spectacle. Ausschalten gibt das Kürzel zurück.": "就像 Windows 的截图工具（Win + Shift + S）。tapeo 把快捷键交给桌面自带的截图工具，也可以按你的选择交给 Spectacle。关闭后快捷键恢复原样。"
 }

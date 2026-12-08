@@ -21,7 +21,7 @@ for (const f of files.filter(f => f.endsWith('.js'))) {
   for (const m of s.matchAll(/\b(?:tr|N)\(\s*'((?:[^'\\]|\\.)*)'/g)) add(unq(m[1]), path.relative(ROOT, f));
 }
 // HTML: Textknoten und Attribute wie im Launcher (i18nDom) und in den Erklärseiten
-const SKIP = ['Tapeo', 'Desktop Linux Enhancement Suite', 'Microsoft 365', 'Word', 'Excel', 'PowerPoint', 'Outlook', 'OneNote', 'OneDrive', 'Teams', 'Tapaint', 'Emoji', 'AB', '⚙', 'W', 'X', 'P', 'O', 'N'];
+const SKIP = ['Tapeo', 'Desktop Linux Enhancement Suite', 'Spectacle', 'Microsoft 365', 'Word', 'Excel', 'PowerPoint', 'Outlook', 'OneNote', 'OneDrive', 'Teams', 'Tapaint', 'Emoji', 'AB', '⚙', 'W', 'X', 'P', 'O', 'N'];
 for (const f of files.filter(f => f.endsWith('.html'))) {
   let s = fs.readFileSync(f, 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '');
   const title = (s.match(/<title>([^<]*)<\/title>/) || [])[1]; if (title) add(title, path.relative(ROOT, f));

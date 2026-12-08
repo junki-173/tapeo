@@ -131,6 +131,14 @@ function paint(s) {
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
   const sn = s.snipInfo || { can: false, how: '' };
   $('snip').checked = !!s.snip; $('snip').disabled = !sn.can && !s.snip; $('snipHow').textContent = sn.how;
+  const sc = s.snipChoice || { show: false };
+  $('snipTool').hidden = !sc.show;
+  if (sc.show) {
+    for (const r of document.querySelectorAll('input[name=snipTool]')) r.checked = r.value === sc.pref;
+    $('snipNative').textContent = sc.native ? tr('Werkzeug deiner Oberfläche ({0})', sc.native) : tr('Werkzeug deiner Oberfläche');
+    $('snipInst').textContent = sc.spectacle ? '' : (sc.canInstall ? tr('Spectacle ist noch nicht installiert. Bei der Wahl installiert tapeo es, dein System fragt dafür nach dem Passwort.') : (sc.manual ? tr('Spectacle ist nicht installiert. Im Terminal: {0}', sc.manual) : tr('Spectacle ist nicht installiert.')));
+    for (const r of document.querySelectorAll('input[name=snipTool]')) r.disabled = !sc.spectacle && !sc.canInstall && r.value === 'spectacle';
+  }
   const sd = s.soundInfo || { can: false, how: '' };
   $('sound').checked = !!s.sound; $('sound').disabled = !sd.can && !s.sound; $('soundHow').textContent = sd.how || '';
   $('soundFix').disabled = !sd.can;
@@ -289,3 +297,11 @@ for (const b of document.querySelectorAll('.flink[data-url]')) b.addEventListene
 
 $('unvOk').addEventListener('click', () => window.tapeo.unverifiedOk());
 $('unvReport').addEventListener('click', () => window.tapeo.ext('https://github.com/junki-173/tapeo/issues/new?title=' + encodeURIComponent('Nicht verifiziert: ' + ($('unvWhat').textContent || ''))));
+
+for (const r of document.querySelectorAll('input[name=snipTool]')) r.addEventListener('change', async e => {
+  const v = e.target.value, all = document.querySelectorAll('input[name=snipTool]');
+  all.forEach(x => { x.disabled = true; });
+  toast(v === 'spectacle' && $('snipInst').textContent ? tr('Spectacle wird installiert …') : tr('Wird eingerichtet …'), 'busy');
+  try { res(await window.tapeo.integrate('snipTool', v)); } catch (err) { toast(tr('Ging nicht: {0}', err.message), 'err'); }
+  all.forEach(x => { x.disabled = false; });
+});

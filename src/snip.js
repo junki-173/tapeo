@@ -4,8 +4,12 @@
 //          Spectacle meldet sich mit einer Benachrichtigung). Gehört das Kürzel schon jemandem, wird es ihm
 //          genommen und beim Ausschalten zurückgegeben (wie beim Emoji-Kürzel, emojikey.js).
 //   GNOME: Super + Umschalt + S zusätzlich auf die eingebaute Bildschirmfoto-Oberfläche (show-screenshot-ui).
-//   Sonst: vorhandenes Werkzeug suchen (flameshot, xfce4-screenshooter, gnome-screenshot) und den Befehl
-//          zum selbst Belegen nennen.
+//   Sonst: vorhandenes Werkzeug suchen (flameshot, xfce4-screenshooter, gnome-screenshot) und das Kürzel über
+//          keybind.js setzen.
+// Wahl (Seb, 07.12.2026: „für alle Features entscheidbar, ob man tapeo-Optimum oder Distro-Natives nutzen will“;
+// „Spectacle ist richtig gut“): pref 'native' = Werkzeug der Oberfläche (Standard), 'spectacle' = tapeo-Empfehlung,
+// fehlt es, installiert der Launcher es auf Wunsch über die Paketverwaltung (sysinstall.js). Unter KDE ist beides
+// dasselbe, dort gibt es keine Wahl.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -37,10 +41,15 @@ const TOOLS = [['flameshot', 'flameshot gui'], ['xfce4-screenshooter', 'xfce4-sc
 
 const keybind = require('./keybind');
 const KEY = { shift: true, key: 's' };
+const SPECTACLE = 'spectacle -rbc';
+let pref = 'native';
+const setPref = p => { pref = p === 'spectacle' ? 'spectacle' : 'native'; };
+const getPref = () => pref;
 const manualCmd = () => { const t = TOOLS.find(([b]) => desk.has(b)); return t ? t[1] : null; };
 const toolName = () => { const t = TOOLS.find(([b]) => desk.has(b)); return t ? t[0] : null; };
 function mode() {
   if (desk.kde() && desk.has('spectacle')) return 'kde';
+  if (pref === 'spectacle' && desk.has('spectacle') && keybind.backend()) return 'spectacle';
   // Die Bildschirmfoto-Leiste gehört zur GNOME Shell; ohne deren Schema (nur Mutter) gibt es sie nicht.
   if (desk.gnome() && desk.has('gsettings') && gnomeSchema()) return 'gnome';
   if (keybind.backend() && manualCmd()) return 'other';
@@ -105,6 +114,7 @@ async function on() {
   const m = mode();
   try {
     if (m === 'kde') await kdeOn(); else if (m === 'gnome') await gnomeOn();
+    else if (m === 'spectacle') { if (!await keybind.bind('snip', NAME, KEY, SPECTACLE)) throw new Error('Kürzel nicht übernommen (' + keybind.backend() + ')'); }
     else if (m === 'other') { if (!await keybind.bind('snip', NAME, KEY, manualCmd())) throw new Error('Kürzel nicht übernommen (' + keybind.backend() + ')'); }
     else return false;
     log('Ausschnitt-Kürzel an (' + m + ')');
@@ -112,12 +122,13 @@ async function on() {
   } catch (e) { log('Ausschnitt-Kürzel:', e.message); return false; }
 }
 async function off() {
-  try { if (desk.kde()) await kdeOff(); if (desk.gnome() && desk.has('gsettings')) await gnomeOff(); if (mode() === 'other') await keybind.unbind('snip', KEY); } catch (e) { log('Ausschnitt-Kürzel aus:', e.message); }
+  try { if (desk.kde()) await kdeOff(); if (desk.gnome() && desk.has('gsettings')) await gnomeOff(); if (keybind.backend()) await keybind.unbind('snip', KEY); } catch (e) { log('Ausschnitt-Kürzel aus:', e.message); }
 }
 
 function info() {
   const m = mode(), cmd = manualCmd();
   if (m === 'kde') return { mode: m, can: true, how: tr('Meta + Umschalt + S: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage (Strg + V fügt es ein). Spectacle meldet sich kurz und bietet Speichern an.') };
+  if (m === 'spectacle') return { mode: m, can: true, how: tr('Meta + Umschalt + S startet Spectacle: Bereich aufziehen, das Bild liegt sofort in der Zwischenablage. Spectacle meldet sich kurz und bietet Speichern an.') };
   if (m === 'other') return { mode: m, can: true, how: tr('Meta + Umschalt + S startet {0}: Bereich wählen, das Bild liegt in der Zwischenablage.', toolName()) };
   if (m === 'gnome') return { mode: m, can: true, how: tr('Super + Umschalt + S öffnet die Bildschirmfoto-Leiste von GNOME: Bereich wählen, das Bild liegt in der Zwischenablage und unter Bilder → Bildschirmfotos.') };
   return { mode: m, can: false, how: cmd ? tr('Deine Oberfläche lässt tapeo das Kürzel nicht selbst setzen. Lege in ihren Einstellungen Meta + Umschalt + S auf diesen Befehl: {0}', cmd) : tr('Kein Bildschirmfoto-Werkzeug gefunden. Installiere z. B. Flameshot und lege Meta + Umschalt + S auf „flameshot gui“.') };
@@ -126,7 +137,7 @@ function info() {
 // Für den Selbsttest und die Anzeige: ist das Kürzel wirklich eingetragen, und worauf?
 async function query() {
   const m = mode();
-  if (m === 'other') return keybind.query('snip', KEY);
+  if (m === 'other' || m === 'spectacle') return keybind.query('snip', KEY);
   if (m === 'gnome') { const l = gvList(await desk.run('gsettings', ['get', GN_SCHEMA, GN_KEY])); return { backend: 'gnome', bound: l.includes(GN_BIND), cmd: 'show-screenshot-ui' }; }
   if (m === 'kde') {
     try {
@@ -137,6 +148,20 @@ async function query() {
   }
   return { backend: null, bound: false };
 }
-async function refresh() { if (mode() === 'other') await keybind.refresh('snip', NAME, KEY, manualCmd()).catch(() => {}); }
+async function refresh() {
+  const m = mode();
+  if (m === 'other' || m === 'spectacle') await keybind.refresh('snip', NAME, KEY, m === 'spectacle' ? SPECTACLE : manualCmd()).catch(() => {});
+}
 
-module.exports = { on, off, info, mode, query, refresh, META_SHIFT_S, OUR_ID, NAME };
+// Für den Launcher: welches Werkzeug ist das der Oberfläche, und gibt es die Wahl überhaupt?
+function choice() {
+  if (desk.kde()) return { show: false };
+  const native = desk.gnome() && gnomeSchema() ? 'GNOME' : (toolName() || null);
+  const sys = require('./sysinstall');
+  return {
+    show: !!(keybind.backend() || (desk.gnome() && gnomeSchema())), pref, native,
+    spectacle: desk.has('spectacle'), canInstall: sys.can(), manual: sys.manual(['spectacle']),
+  };
+}
+
+module.exports = { on, off, info, mode, query, refresh, choice, setPref, getPref, META_SHIFT_S, OUR_ID, NAME, SPECTACLE };

@@ -41,7 +41,13 @@
         <span class="fico fc-snip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="9.5" cy="14.5" r="2" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="14.5" cy="14.5" r="2" fill="none" stroke="#fff" stroke-width="1.7"/><path d="M10.8 13l4.4-5.5M13.2 13L8.8 7.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg></span>
         <span class="ftx"><b>Ausschnitt mit Meta + Umschalt + S</b><span>Bereich aufziehen, schon liegt das Bild in der Zwischenablage.</span></span>
         <input type="checkbox" id="snip" class="sw" aria-label="Ausschnitt mit Meta + Umschalt + S">
-        <div class="fmore"><p>Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo bringt kein eigenes Werkzeug mit, sondern legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche. Ausschalten gibt das Kürzel zurück.</p><p class="fhow" id="snipHow"></p></div>
+        <div class="fmore"><p>Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche oder, wenn du willst, auf Spectacle. Ausschalten gibt das Kürzel zurück.</p><p class="fhow" id="snipHow"></p>
+          <div class="tchoice" id="snipTool" hidden role="radiogroup" aria-label="Werkzeug">
+            <b>Werkzeug</b>
+            <label><input type="radio" name="snipTool" value="native"> <span id="snipNative">Werkzeug deiner Oberfläche</span></label>
+            <label><input type="radio" name="snipTool" value="spectacle"> <span data-noi18n>Spectacle</span> <em class="rec">tapeo-Empfehlung</em></label>
+            <small id="snipInst" class="mut"></small>
+          </div></div>
       </div>
       <div class="feat" id="fSound">
         <span class="fico fc-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.2 9.2a4 4 0 0 1 0 5.6M17.8 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg></span>
