@@ -42,7 +42,7 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound'].includes(what)) toast(on ? tr('Wird eingerichtet …') : tr('Wird ausgeschaltet …'), 'busy');
+  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound', 'phone'].includes(what)) toast(on ? tr('Wird eingerichtet …') : tr('Wird ausgeschaltet …'), 'busy');
   try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast(tr('Ging nicht: {0}', e.message), 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
@@ -131,6 +131,24 @@ function paint(s) {
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
   const sn = s.snipInfo || { can: false, how: '' };
   $('snip').checked = !!s.snip; $('snip').disabled = !sn.can && !s.snip; $('snipHow').textContent = sn.how;
+  // Handy: Zustand in Zeilen, jede mit ✓ oder Hinweis, damit „wird nicht gefunden“ einen Grund hat
+  const ph = s.phoneInfo;
+  $('phone').checked = !!s.phone;
+  const ps = $('phoneStat'); ps.textContent = '';
+  if (ph) {
+    const line = (ok, txt) => { const d = document.createElement('div'); d.className = 'pl ' + (ok === true ? 'ok' : ok === false ? 'bad' : 'nb'); d.textContent = (ok === true ? '✓ ' : ok === false ? '✗ ' : '• ') + txt; ps.append(d); };
+    if (s.phone && ph.on) line(true, tr('Sichtbar im WLAN als „{0}“ ({1})', ph.name, ph.ips.join(', ') || tr('keine Netzwerkadresse')));
+    else if (s.phone && ph.error) line(false, tr('Startet nicht: {0}', ph.error));
+    if (s.phone && !ph.ips.length) line(false, tr('Kein Netzwerk gefunden. Ist der PC mit dem WLAN oder per Kabel verbunden?'));
+    const fw = ph.firewall;
+    if (fw && fw.active) line(fw.open === true, fw.open === true ? tr('Firewall ({0}) lässt Quick Share durch', fw.kind) : tr('Firewall ({0}) ist aktiv und blockiert das Handy vermutlich', fw.kind));
+    else if (fw) line(true, tr('Keine Firewall im Weg'));
+    $('phoneFw').hidden = !(fw && fw.active && fw.open !== true);
+    if (s.phone && ph.on) line(ph.lastQuery ? true : null, ph.lastQuery ? tr('Das Handy ({0}) hat zuletzt {1} nach tapeo gesucht', ph.lastQuery.from, when(ph.lastQuery.at)) : tr('Noch kein Handy hat nach tapeo gesucht. Auf dem Handy teilen → Quick Share öffnen.'));
+    const bt = ph.bluetooth;
+    if (bt) line(bt.adapter && bt.powered ? true : null, bt.adapter ? (bt.powered ? tr('Bluetooth an: tapeo kann das Handy zum Senden wecken') : tr('Bluetooth ist aus. Beim Senden muss dann das Handy selbst sichtbar sein.')) : tr('Kein Bluetooth: beim Senden muss das Handy selbst sichtbar sein (Quick Share → „Für alle sichtbar“).'));
+    for (const h of (ph.history || []).slice(0, 3)) line(h.ok, h.dir === 'in' ? (h.ok ? tr('{0}: von {1} empfangen', when(h.at), h.from) : tr('{0}: Empfang von {1} abgebrochen ({2})', when(h.at), h.from || '?', h.why || '')) : (h.ok ? tr('{0}: an {1} gesendet', when(h.at), h.to) : tr('{0}: an {1} nicht gesendet ({2})', when(h.at), h.to || '?', h.why || '')));
+  }
   const sc = s.snipChoice || { show: false };
   $('snipTool').hidden = !sc.show;
   if (sc.show) {
@@ -195,7 +213,7 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast(tr('Abgemeldet. Alle Apps sind jetzt abgemeldet.')); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['phone', 'phone'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast(tr('Symbole werden neu geholt …')); });
@@ -305,3 +323,6 @@ for (const r of document.querySelectorAll('input[name=snipTool]')) r.addEventLis
   try { res(await window.tapeo.integrate('snipTool', v)); } catch (err) { toast(tr('Ging nicht: {0}', err.message), 'err'); }
   all.forEach(x => { x.disabled = false; });
 });
+
+$('phoneSend').addEventListener('click', () => window.tapeo.integrate('phoneSend', true));
+$('phoneFw').addEventListener('click', async e => { e.target.disabled = true; toast(tr('Firewall wird geöffnet …'), 'busy'); try { res(await window.tapeo.integrate('phoneFw', true)); } catch (err) { toast(tr('Ging nicht: {0}', err.message), 'err'); } e.target.disabled = false; });

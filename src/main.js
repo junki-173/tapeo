@@ -16,6 +16,7 @@ const comfort = require('./comfort');
 const account = require('./account');
 const emojikey = require('./emojikey');
 const snip = require('./snip');
+const phone = require('./phone');
 const drive = require('./drive');
 const updater = require('./updater');
 const deskdir = require('./deskdir');
@@ -532,7 +533,7 @@ async function runLauncher() {
   const state = () => ({
     lang: i18n.lang, langPref: cfg.lang || '', langs: i18n.LANGS, dict: i18n.dict,
     apps: APPS.map(a => ({ id: a.id, name: a.name, sync: !!a.sync, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
-    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), snipChoice: (() => { try { return snip.choice(); } catch { return { show: false }; } })(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
+    logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), snipChoice: (() => { try { return snip.choice(); } catch { return { show: false }; } })(), phone: !!cfg.phone, phoneInfo: (() => { try { return phone.status(); } catch { return null; } })(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     sound: !!cfg.sound, soundInfo: sound.view(),
     verify: (() => { try { const v = require('./verified').state(); return { ...v, hidden: cfg.unverifiedOk === v.key }; } catch { return null; } })(),
@@ -714,6 +715,16 @@ async function runLauncher() {
         if (on && !cfg.fileIconsSet) { cfg.fileIconsSet = true; save(); try { fileIcons(['word', 'excel', 'powerpoint']); } catch {} } } catch (e) { log('Office-Dateien:', e.message); r = { ok: false, msg: tr('Ging nicht: {0}', e.message) }; }
       send(); return r;
     }
+    if (what === 'phone') {
+      cfg.phone = !!on; save();
+      try { phone.fileMenu(!!on); } catch {}
+      if (!on) { phone.stop(); send(); return { ok: true, msg: tr('Aus. tapeo ist für Handys nicht mehr sichtbar.') }; }
+      const st = await phone.start({ base: BASE, onChange: send }); send();
+      if (!st.on) { cfg.phone = false; save(); send(); return { ok: false, msg: tr('Ging nicht: {0}', st.error || '?') }; }
+      return { ok: true, warn: !!(st.firewall && st.firewall.active && !st.firewall.open), msg: st.firewall && st.firewall.active && !st.firewall.open ? tr('Läuft, aber die Firewall ist noch zu. Unten auf „Firewall öffnen“ tippen.') : tr('Läuft. Auf dem Handy: Teilen → Quick Share → „{0}“.', st.name) };
+    }
+    if (what === 'phoneFw') { const r = await phone.openFirewall(); send(); return r; }
+    if (what === 'phoneSend') { phone.sendUi({}); return null; }
     if (what === 'snipTool') {
       // Werkzeug für den Ausschnitt wählen; Spectacle wird auf Wunsch über die Paketverwaltung installiert.
       const want = on === 'spectacle' ? 'spectacle' : 'native';
@@ -843,7 +854,7 @@ async function runLauncher() {
     return { ok: true, msg: on ? tr('{0} liegt jetzt auf dem Desktop.', a.name) : tr('{0} ist vom Desktop weg.', a.name) };
   });
 
-  if (!process.argv.includes('--hidden') || !cfg.tray || !trayCan) create();
+  if ((!process.argv.includes('--hidden') && !process.argv.includes('--send')) || !cfg.tray || !trayCan) create();
   downloads();
   // Holt eine App ihr Original-Symbol, Starter und Kacheln nachziehen.
   try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); try { const fi = require('./fileicons').active(); if (fi.length) fileIcons(fi); } catch {} }, 800); }); } catch {}
@@ -862,7 +873,10 @@ async function runLauncher() {
   try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); }); } catch {}
   if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) startEmoji(); }
   if (cfg.snip) snip.refresh();
-  app.on('second-instance', showWin);
+  if (cfg.phone) { phone.start({ base: BASE, onChange: send }).catch(e => log('Handy:', e.message)); phone.fileMenu(true); }
+  const sendFromArgs = argv => { const a = phone.sendArgs(argv); if (!a) return false; if (!cfg.phone) { cfg.phone = true; save(); phone.start({ base: BASE, onChange: send }).catch(() => {}); } phone.sendUi(a); return true; };
+  app.on('second-instance', (_e, argv) => { if (!sendFromArgs(argv)) showWin(); });
+  sendFromArgs(process.argv);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);
   // Starter immer anlegen: die Taskleiste braucht sie für die Symbole.

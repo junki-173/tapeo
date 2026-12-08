@@ -1,0 +1,23 @@
+:root { --bg:#f3f3f4; --card:#fff; --fg:#1d1d1f; --mut:#6b6b70; --line:#e3e3e6; --acc:#3b7be0; --ok:#2e9d5b; --err:#c2412f; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1e1f22; --card:#2a2b2f; --fg:#ececee; --mut:#a3a3aa; --line:#3a3b40; } }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.45 system-ui, "Noto Sans", sans-serif; background:var(--bg); color:var(--fg); }
+main { padding:18px 20px; display:grid; gap:14px; }
+header { display:flex; align-items:center; gap:10px; } header img { width:32px; height:32px; } h1 { font-size:17px; margin:0; font-weight:700; }
+.pin { font:700 30px/1 ui-monospace, monospace; letter-spacing:6px; text-align:center; padding:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+.pinl { text-align:center; color:var(--mut); font-size:12.5px; margin-top:-8px; }
+ul.items { list-style:none; margin:0; padding:0; background:var(--card); border:1px solid var(--line); border-radius:10px; max-height:150px; overflow:auto; }
+ul.items li { padding:7px 12px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:10px; }
+ul.items li:first-child { border-top:0; } ul.items li span:last-child { color:var(--mut); white-space:nowrap; }
+ul.dev li { cursor:pointer; } ul.dev li:hover, ul.dev li:focus { background:color-mix(in srgb, var(--acc) 10%, transparent); outline:none; }
+.bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--acc); width:0; transition:width .2s; }
+.mut { color:var(--mut); font-size:12.5px; } .err { color:var(--err); } .okc { color:var(--ok); font-weight:600; }
+.hint { background:color-mix(in srgb, #e0a13a 12%, var(--card)); border:1px solid #e0a13a; border-radius:10px; padding:8px 12px; font-size:12.5px; }
+.hint p { margin:0 0 4px; } .hint p:last-child { margin:0; }
+.row { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+button { font:inherit; padding:7px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+button.pri { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+.txt { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; white-space:pre-wrap; word-break:break-word; max-height:160px; overflow:auto; }
+.spin { display:inline-block; width:12px; height:12px; border:2px solid var(--line); border-top-color:var(--acc); border-radius:50%; animation:s 1s linear infinite; vertical-align:-2px; margin-right:6px; }
+@keyframes s { to { transform:rotate(360deg); } }
+#body { display:grid; gap:10px; }

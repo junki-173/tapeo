@@ -143,3 +143,7 @@ button.flink:hover { text-decoration:underline; }
 .tchoice label { display:flex; align-items:center; gap:6px; cursor:pointer; }
 .tchoice em.rec { font-style:normal; font-size:11px; padding:1px 6px; border-radius:8px; background:color-mix(in srgb, var(--acc, #3b7be0) 15%, transparent); color:var(--acc, #3b7be0); }
 .tchoice small:empty { display:none; }
+
+.fc-phone { --c:#1f7a99; }
+.pstat { display:grid; gap:3px; font-size:12.5px; }
+.pstat .pl.ok { color:var(--fg, inherit); } .pstat .pl.bad { color:#c2412f; } .pstat .pl.nb { color:var(--mut); }
