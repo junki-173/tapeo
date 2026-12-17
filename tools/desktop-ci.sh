@@ -15,11 +15,11 @@ case "$s" in
     pacman -S --noconfirm --needed dbus procps-ng xdg-user-dirs $extra >/dev/null || exit 2 ;;
   plasma6-fedora)
     dnf install -y -q "$pkg/tapeo-x86_64.rpm" kwin-wayland kglobalacceld spectacle wl-clipboard plasma-workspace dbus-daemon procps-ng shadow-utils util-linux xdg-user-dirs || exit 2 ;;
-  plasma5-kubuntu) apt kwin-x11 libkf5globalaccel-bin kde-spectacle xvfb xdotool xclip || exit 2 ;;
+  plasma5-kubuntu) apt kwin-x11 libkf5globalaccel-bin kde-spectacle xvfb xdotool x11-xserver-utils xclip || exit 2 ;;
   gnome-ubuntu)    apt libglib2.0-bin mutter gnome-shell-common gnome-settings-daemon-common gsettings-desktop-schemas dconf-cli wl-clipboard || exit 2 ;;
-  cinnamon-mint)   apt libglib2.0-bin cinnamon xvfb xdotool xclip gnome-screenshot || exit 2 ;;
-  xfce-debian)     apt xfwm4 xfce4-settings xfconf xfce4-screenshooter kde-spectacle xvfb xdotool xclip || exit 2 ;;  # Spectacle: Werkzeugwahl mitprüfen
-  mate-ubuntu)     apt libglib2.0-bin marco mate-settings-daemon mate-control-center xvfb xdotool xclip flameshot || exit 2 ;;
+  cinnamon-mint)   apt libglib2.0-bin cinnamon xvfb xdotool x11-xserver-utils xclip gnome-screenshot || exit 2 ;;
+  xfce-debian)     apt xfwm4 xfce4-settings xfconf xfce4-screenshooter kde-spectacle xvfb xdotool x11-xserver-utils xclip || exit 2 ;;  # Spectacle: Werkzeugwahl mitprüfen
+  mate-ubuntu)     apt libglib2.0-bin marco mate-settings-daemon mate-control-center xvfb xdotool x11-xserver-utils xclip flameshot || exit 2 ;;
   *) echo "unbekannte Sitzung $s"; exit 2 ;;
 esac
 

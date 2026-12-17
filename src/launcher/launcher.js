@@ -42,7 +42,7 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound', 'phone'].includes(what)) toast(on ? tr('Wird eingerichtet …') : tr('Wird ausgeschaltet …'), 'busy');
+  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound', 'phone', 'numlock', 'oneout'].includes(what)) toast(on ? tr('Wird eingerichtet …') : tr('Wird ausgeschaltet …'), 'busy');
   try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast(tr('Ging nicht: {0}', e.message), 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
@@ -131,6 +131,11 @@ function paint(s) {
   $('emoji').checked = s.emoji; $('emojiHow').textContent = s.emojiInfo.how;
   const sn = s.snipInfo || { can: false, how: '' };
   $('snip').checked = !!s.snip; $('snip').disabled = !sn.can && !s.snip; $('snipHow').textContent = sn.how;
+  const oo = s.oneoutInfo || { can: false, how: '' };
+  $('oneout').checked = !!s.oneout; $('oneout').disabled = !oo.can && !s.oneout; $('oneoutHow').textContent = oo.how;
+  $('fSound').hidden = !!s.oneout; // dann gibt es nichts mehr neu zu verbinden
+  const nl = s.numlockInfo || { can: false, how: '' };
+  $('numlock').checked = !!s.numlock; $('numlock').disabled = !nl.can && !s.numlock; $('numlockHow').textContent = nl.how;
   // Handy: Zustand in Zeilen, jede mit ✓ oder Hinweis, damit „wird nicht gefunden“ einen Grund hat
   const ph = s.phoneInfo;
   $('phone').checked = !!s.phone;
@@ -213,7 +218,7 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast(tr('Abgemeldet. Alle Apps sind jetzt abgemeldet.')); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['phone', 'phone'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['numlock', 'numlock'], ['oneout', 'oneout'], ['phone', 'phone'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast(tr('Symbole werden neu geholt …')); });

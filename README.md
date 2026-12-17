@@ -16,8 +16,10 @@ FAQ: [tapaint.app/faq](https://tapaint.app/faq)
   - one clipboard (selecting no longer overwrites what you copied)
   - emoji with `Meta + .` that are inserted right away
   - snipping with `Meta + Shift + S`
+  - one sound output per device: no more profiles, a monitor connected twice plays on both connections at once
   - sound through the monitor (HDMI/DisplayPort) is reconnected when it goes silent, and switched back to your usual
     output when the monitor wakes from standby
+  - number pad (Num Lock) on after every login
   - the desktop folder called `Desktop`
 - **tapaint** – a modern image editor in the spirit of paint.net, installed and updated from the launcher.
 - **Microsoft 365 (optional)** – Word, Excel, PowerPoint, Outlook, OneNote, OneDrive and Teams as desktop apps with
@@ -49,7 +51,7 @@ npm run dist:pkg    # .deb, .rpm, .pacman in dist/
 - `src/main.js` – launcher (`tapeo`) and app mode (`tapeo --tapeo-app=<id>`), one process per app
 - `src/launcher/` – the launcher window, `src/emoji/` – the emoji window, `src/consent/` – explanation pages
 - `src/onedrive.js` – Office files by double-click (OAuth with PKCE, Microsoft Graph, working copy in OneDrive)
-- `src/comfort.js`, `src/emojikey.js`, `src/snip.js`, `src/sound.js`, `src/deskdir.js` – the helpers
+- `src/comfort.js`, `src/emojikey.js`, `src/snip.js`, `src/sound.js`, `src/oneout.js`, `src/numlock.js`, `src/deskdir.js` – the helpers
 - `src/updater.js` – updates; `src/i18n.js` and `src/i18n/` – translations
 - `docs/ARCHITECTURE.de.md` – detailed notes on how everything works (German)
 - `packaging/` – distribution packages and AUR template

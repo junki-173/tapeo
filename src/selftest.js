@@ -1,4 +1,4 @@
-// tapeo --selftest[=clip,emoji,snip,deskdir,tray]: prüft die Helfer gegen die laufende Oberfläche, so wie ein Klick
+// tapeo --selftest[=clip,emoji,snip,numlock,deskdir,tray]: prüft die Helfer gegen die laufende Oberfläche, so wie ein Klick
 // im Launcher sie einschaltet, und misst die Wirkung von außen (Seb, 07.12.2026: „es muss auch die Funktionen testen“):
 //   clip     an: mit Bordmitteln kopieren → steht in der Markier-Zwischenablage; aus: wird nicht mehr gespiegelt
 //   emoji    an: Meta + . ist im Kürzeldienst der Oberfläche eingetragen und zeigt auf einen ausführbaren Befehl; aus: weg
@@ -138,6 +138,24 @@ async function run({ only, cfg, base }) {
     const q2 = await mod.query();
     check(f, 'nach dem Ausschalten ausgetragen', !q2.bound, q2.cmd || '');
     if (was) await mod.on();
+  }
+
+  // ---------- Numblock immer an ----------
+  if (want('numlock')) {
+    const num = require('./numlock'), i = num.info();
+    if (!i.can) skip('numlock', i.mode);
+    else {
+      const was = !!cfg.numlock, before = JSON.stringify((await num.query()).prev);
+      const r = await num.on();
+      check('numlock', 'einschalten (' + i.mode + ')', r.ok);
+      check('numlock', 'Einstellung der Oberfläche steht auf an', (await num.query()).on);
+      if (!desk.wayland() && (desk.has('numlockx') || desk.has('xdotool')) && desk.has('xset')) check('numlock', 'Num ist sofort an', await num.lit() === true);
+      await num.off();
+      const after = JSON.stringify((await num.query()).prev);
+      // KDE kennt „nicht gesetzt“ auch als 2 (unverändert lassen)
+      if (i.mode !== 'x11' && !was) check('numlock', 'ausschalten stellt den alten Wert zurück', after === before || (i.mode === 'kde' && before === 'null' && after === '"2"'), before + ' → ' + after);
+      if (was) await num.on();
+    }
   }
 
   // ---------- Ordner „Desktop“ ----------

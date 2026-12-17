@@ -16,6 +16,8 @@ const comfort = require('./comfort');
 const account = require('./account');
 const emojikey = require('./emojikey');
 const snip = require('./snip');
+const numlock = require('./numlock');
+const oneout = require('./oneout');
 const phone = require('./phone');
 const drive = require('./drive');
 const updater = require('./updater');
@@ -51,7 +53,7 @@ if (app.setDesktopName) app.setDesktopName(KENNUNG + '.desktop');
 
 const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
-let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true, sound: false };
+let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true, sound: false, numlock: false };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
 snip.setPref(cfg.snipTool);
 // Sprache: Einstellung im Launcher, sonst die des Systems (i18n.js).
@@ -535,7 +537,7 @@ async function runLauncher() {
     apps: APPS.map(a => ({ id: a.id, name: a.name, sync: !!a.sync, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), snipChoice: (() => { try { return snip.choice(); } catch { return { show: false }; } })(), phone: !!cfg.phone, phoneInfo: (() => { try { return phone.status(); } catch { return null; } })(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
-    sound: !!cfg.sound, soundInfo: sound.view(),
+    sound: !!cfg.sound, soundInfo: sound.view(), oneout: oneout.active(), oneoutInfo: oneout.info(), numlock: !!cfg.numlock, numlockInfo: numlock.info(),
     verify: (() => { try { const v = require('./verified').state(); return { ...v, hidden: cfg.unverifiedOk === v.key }; } catch { return null; } })(),
     account: shared.signedIn() ? accountView() : null,
     fileIcons: (() => { try { return require('./fileicons').active(); } catch { return []; } })(),
@@ -625,7 +627,7 @@ async function runLauncher() {
       tray.setToolTip('Tapeo');
       tray.setContextMenu(Menu.buildFromTemplate([
         ...APPS.map(a => ({ label: a.name, click: () => startApp(a.id) })), { type: 'separator' },
-        { label: tr('Ton neu verbinden'), click: () => soundFix().then(r => { if (Notification.isSupported()) new Notification({ title: r.ok ? tr('Ton neu verbunden') : tr('Ton'), body: r.ok ? tr('Der Ausgang wurde neu geöffnet.') : r.msg, icon: iconOf('tapeo') }).show(); }) },
+        { label: tr('Ton neu verbinden'), visible: !oneout.active(), click: () => soundFix().then(r => { if (Notification.isSupported()) new Notification({ title: r.ok ? tr('Ton neu verbunden') : tr('Ton'), body: r.ok ? tr('Der Ausgang wurde neu geöffnet.') : r.msg, icon: iconOf('tapeo') }).show(); }) },
         { type: 'separator' },
         { label: tr('Tapeo öffnen'), click: showWin }, { label: tr('Beenden'), click: () => { quitting = true; app.quit(); } },
       ]));
@@ -744,6 +746,20 @@ async function runLauncher() {
       cfg.snip = !!(on && ok); save(); send();
       if (on && !ok) return { ok: false, msg: snip.info().how };
       return { ok: true, msg: on ? tr('Läuft. Meta + Umschalt + S schneidet einen Bereich aus.') : tr('Aus. Das Kürzel gehört wieder deiner Oberfläche.') };
+    }
+    if (what === 'oneout') {
+      if (on) sound.stop();
+      const r = await (on ? oneout.on() : oneout.off());
+      if (cfg.sound && !oneout.active()) startSound();
+      if (tray) { tray.destroy(); tray = null; } // Menü neu: „Ton neu verbinden“ gibt es nur ohne diesen Schalter
+      setTray(); send(); return r;
+    }
+    if (what === 'numlock') {
+      const r = on ? await numlock.on() : (await numlock.off(), { ok: true });
+      cfg.numlock = !!(on && r.ok); save(); send();
+      if (!r.ok) return { ok: false, msg: numlock.info().can ? tr('Deine Oberfläche hat die Einstellung nicht übernommen.') : numlock.info().how };
+      if (!on) return { ok: true, msg: tr('Aus. Der Numblock verhält sich wie vorher.') };
+      return r.lit === false ? { ok: true, warn: true, msg: tr('Ab der nächsten Anmeldung an. Für jetzt einmal Num drücken.') } : { ok: true, msg: tr('Läuft. Der Numblock ist nach jeder Anmeldung an.') };
     }
     if (what === 'sound') {
       cfg.sound = !!on; save();
@@ -869,10 +885,12 @@ async function runLauncher() {
     // Ging es automatisch schief, einmal je Stunde Bescheid geben (sonst still, wie unter Windows).
     if (!r.ok && !r.skip && Date.now() - soundTold > 3600e3 && Notification.isSupported()) { soundTold = Date.now(); new Notification({ title: tr('Ton ließ sich nicht neu verbinden'), body: r.msg, icon: iconOf('tapeo') }).show(); }
   } }).catch(e => log('Ton:', e.message));
-  if (cfg.sound) startSound();
-  try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); }); } catch {}
+  // Mit „Ein Ausgang pro Gerät“ gibt es nichts mehr neu zu verbinden (oneout.js); der Beobachter ruht dann.
+  if (cfg.sound && !oneout.active()) startSound();
+  try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); numlock.resumed(); }); } catch {}
   if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) startEmoji(); }
   if (cfg.snip) snip.refresh();
+  if (cfg.numlock) numlock.refresh().catch(e => log('Numblock:', e.message));
   if (cfg.phone) { phone.start({ base: BASE, onChange: send }).catch(e => log('Handy:', e.message)); phone.fileMenu(true); }
   const sendFromArgs = argv => { const a = phone.sendArgs(argv); if (!a) return false; if (!cfg.phone) { cfg.phone = true; save(); phone.start({ base: BASE, onChange: send }).catch(() => {}); } phone.sendUi(a); return true; };
   app.on('second-instance', (_e, argv) => { if (!sendFromArgs(argv)) showWin(); });
@@ -892,6 +910,7 @@ async function runLauncher() {
     quitting = true;
     comfort.stopClip();
     sound.stop();
+    numlock.stop();
     if (emojiUi && desk.kde()) require('./kwin').untrack();
     if (saved) return;
     e.preventDefault(); saved = true;
@@ -976,13 +995,13 @@ async function runEmoji() {
 
 async function runDiag() {
   await app.whenReady();
-  const tools = ['xdotool', 'wtype', 'wl-copy', 'wl-paste', 'pactl', 'wpctl', 'gdbus', 'dbus-send', 'pkexec', 'systemd-run', 'xdg-mime', 'gio', 'gsettings',
+  const tools = ['numlockx', 'xdotool', 'wtype', 'wl-copy', 'wl-paste', 'pactl', 'wpctl', 'gdbus', 'dbus-send', 'pkexec', 'systemd-run', 'xdg-mime', 'gio', 'gsettings',
     'kwriteconfig6', 'qdbus6', 'spectacle', 'plasma-emojier', 'flameshot', 'gnome-screenshot', 'xfce4-screenshooter', 'journalctl', 'xdg-user-dirs-update'];
   const safe = f => { try { return f(); } catch (e) { return { error: e.message }; } };
   const out = {
     version: app.getVersion(), desktop: desk.names() || '(leer)', session: desk.wayland() ? 'wayland' : 'x11', kde: desk.kde(), gnome: desk.gnome(),
     platform: app.commandLine.getSwitchValue('ozone-platform') || process.env.ELECTRON_OZONE_PLATFORM_HINT || 'auto',
-    tray: await desk.trayOk(), clip: safe(() => comfort.clipInfo()), emoji: safe(() => emojikey.info()), snip: safe(() => snip.info()),
+    tray: await desk.trayOk(), clip: safe(() => comfort.clipInfo()), emoji: safe(() => emojikey.info()), snip: safe(() => snip.info()), numlock: safe(() => numlock.info()),
     deskdir: safe(() => deskdir.info(BASE)), install: process.env.APPIMAGE ? 'appimage' : (safe(() => updater.pkgKind()) || 'dev'),
     fuse2: fuseOk(), usernsBlocked: usernsBlocked(), sandbox: !app.commandLine.hasSwitch('no-sandbox'),
     tools: Object.fromEntries(tools.map(t => [t, desk.has(t)])),

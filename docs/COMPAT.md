@@ -40,6 +40,8 @@ helper on through the same code the launcher uses and then checks the result fro
 - **Shortcuts:** asks the desktop's own shortcut service whether the key is registered and on which command, checks
   that the command can run, then **presses the key for real** (`xdotool` on X11, `wtype` on wlroots) and waits for
   the program to start (on Sway also through Sway's own report that the binding fired). Switching off must remove it.
+- **Number pad:** sets the desktop's own Num Lock setting, reads it back, checks on X11 that Num Lock is really on, and
+  that switching off restores the old value. Whether the desktop applies it at login is not tested there.
 - **Desktop folder:** renames `~/Schreibtisch` to `~/Desktop`, checks the link, `XDG_DESKTOP_DIR`, and that switching
   off restores everything.
 

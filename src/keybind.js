@@ -210,4 +210,6 @@ async function refresh(id, name, key, cmd) {
   return true;
 }
 
-module.exports = { backend, bind, unbind, query, refresh, fmt, label, swaySock };
+const labwcHas = id => { try { return fs.readFileSync(LABWC(), 'utf8').includes(lwStart(id)); } catch { return false; } };
+
+module.exports = { backend, bind, unbind, query, refresh, fmt, label, swaySock, labwcWrite, labwcHas };

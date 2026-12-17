@@ -17,6 +17,7 @@ const path = require('node:path');
 const { clipboard } = require('electron');
 const desk = require('./desktop');
 const { log } = require('./log');
+const { iniGet, iniSet } = require('./ini');
 const { t: tr, N } = require('./i18n');
 
 function clipMode() {
@@ -36,31 +37,6 @@ const HOW = {
 // Klipper (KDE): Einstellung SyncClipboards in klipperrc, Gruppe General; danach per D-Bus neu laden.
 const klipperrc = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'klipperrc');
 const klipperMark = () => path.join(process.env.TAPEO_TEST_HOME || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'tapeo'), 'klipper-sync');
-function iniGet(txt, group, key) {
-  let g = null;
-  for (const l of txt.split('\n')) {
-    const m = l.match(/^\s*\[(.*)\]\s*$/);
-    if (m) { g = m[1]; continue; }
-    const k = l.match(/^\s*([^=]+?)\s*=\s*(.*?)\s*$/);
-    if (g === group && k && k[1] === key) return k[2];
-  }
-  return null;
-}
-function iniSet(txt, group, key, val) {
-  const lines = txt ? txt.replace(/\n$/, '').split('\n') : [];
-  let g = null, gi = -1, last = -1;
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^\s*\[(.*)\]\s*$/);
-    if (m) { g = m[1]; if (g === group) { gi = i; last = i; } continue; }
-    if (g !== group) continue;
-    last = i;
-    const k = lines[i].match(/^\s*([^=]+?)\s*=/);
-    if (k && k[1] === key) { lines[i] = key + '=' + val; return lines.join('\n') + '\n'; }
-  }
-  if (gi < 0) { if (lines.length) lines.push(''); lines.push('[' + group + ']', key + '=' + val); }
-  else lines.splice(last + 1, 0, key + '=' + val);
-  return lines.join('\n') + '\n';
-}
 async function klipperSet(val) {
   if (desk.has('kwriteconfig6')) await desk.run('kwriteconfig6', ['--file', 'klipperrc', '--group', 'General', '--key', 'SyncClipboards', '--type', 'bool', String(val)]);
   else { let t = ''; try { t = fs.readFileSync(klipperrc(), 'utf8'); } catch {} fs.writeFileSync(klipperrc(), iniSet(t, 'General', 'SyncClipboards', String(val))); }
