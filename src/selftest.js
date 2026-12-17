@@ -166,7 +166,8 @@ async function run({ only, cfg, base }) {
     else {
       const ok = await tasks.on(base); const q = await tasks.query();
       check('tasks', 'Strg + Umschalt + Esc ist eingetragen', ok && q.bound, q.cmd || q.error);
-      await tasks.off(); check('tasks', 'nach dem Ausschalten ausgetragen', !(await tasks.query()).bound);
+      // Xfce belegt das Kürzel ab Werk mit seinem eigenen Taskmanager: der muss es zurückbekommen
+      await tasks.off(); const z = await tasks.query(); check('tasks', 'nach dem Ausschalten ausgetragen', !z.bound || !/tasks\.sh/.test(z.cmd || ''), z.cmd || '');
     }
     const p = require('./proc'), a = p.sample(); await new Promise(r => setTimeout(r, 500)); const r = p.rank(p.groups(a, p.sample()));
     check('tasks', 'Prozesse gemessen', r.list.length > 0 && r.mem.total > 0, r.list.length + ' Programme');
@@ -180,7 +181,7 @@ async function run({ only, cfg, base }) {
       const look = async () => JSON.stringify([desk.kde() ? require('./ini').iniGet((() => { try { return require('node:fs').readFileSync(require('node:path').join(process.env.XDG_CONFIG_HOME || require('node:os').homedir() + '/.config', 'kdeglobals'), 'utf8'); } catch { return ''; } })(), 'Colors:Window', 'BackgroundNormal') : await gs()]);
       const before = await look(); await ev.start({ when: '20' }); await ev.setLevel(1); const night = await look(); await ev.off(); const after = await look();
       process.stdout.write('info   evening: ' + JSON.stringify({ parts: i.parts, mode: ev.warmMode(), before, night, after }) + '\n');
-      if (i.parts.dark) check('evening', 'Programme werden dunkel', night !== before, before + ' → ' + night);
+      if (i.parts.dark && (desk.kde() || desk.has('gsettings'))) check('evening', 'Programme werden dunkel', night !== before, before + ' → ' + night);
       check('evening', 'ausschalten stellt hell/dunkel zurück', after === before || (desk.kde() && before === '[null]'), after);
     }
   }
