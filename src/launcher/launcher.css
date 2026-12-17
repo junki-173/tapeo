@@ -101,7 +101,7 @@ input.sw.busy { background:#d9a63a; }
 .fhow { grid-column:1 / -1; color:var(--mut); font-size:12px; line-height:1.35; padding-top:2px; align-self:start; }
 .fhow:empty { display:none; }
 .fc-office { --c:#4a6fd9; } .fid { grid-column:1 / -1; display:flex; gap:6px; } .fid input { flex:1; min-width:0; font:inherit; font-size:12.5px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg, transparent); color:inherit; }
-.fc-clip { --c:#2f9e8f; } .fc-emoji { --c:#f0a830; } .fc-desk { --c:#3b7be0; } .fc-sound { --c:#8b5fd9; } .fc-one { --c:#c2557a; } .fc-num { --c:#5b7083; }
+.fc-clip { --c:#2f9e8f; } .fc-emoji { --c:#f0a830; } .fc-desk { --c:#3b7be0; } .fc-sound { --c:#8b5fd9; } .fc-one { --c:#c2557a; } .fc-tasks { --c:#c8453b; } .fc-wake { --c:#3a8f5c; } .fc-even { --c:#d98324; } .fc-win { --c:#4d6bb3; } .fc-trash { --c:#7a7468; } .fc-num { --c:#5b7083; }
 .frow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .frow .mut { font-size:12px; }
 
 h3.sub { font-size:13px; margin:14px 0 2px; color:var(--mut); font-weight:600; }
@@ -147,3 +147,7 @@ button.flink:hover { text-decoration:underline; }
 .fc-phone { --c:#1f7a99; }
 .pstat { display:grid; gap:3px; font-size:12.5px; }
 .pstat .pl.ok { color:var(--fg, inherit); } .pstat .pl.bad { color:#c2412f; } .pstat .pl.nb { color:var(--mut); }
+
+.evo { display:grid; gap:6px; font-size:12.5px; } .evo label { display:flex; align-items:center; gap:8px; } .evo label > span { flex:1; } .evo label:has(input:disabled) { opacity:.55; }
+.evo select { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:8px; background:var(--card, #fff); color:inherit; max-width:60%; }
+.frow button.small { margin-top:0; }

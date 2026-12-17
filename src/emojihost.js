@@ -16,7 +16,7 @@ const { log } = require('./log');
 const NAME = 'app.tapaint.Tapeo';
 const IFACE = 'app.tapaint.Tapeo';
 const XML = `<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
-<node><interface name="${IFACE}"><method name="Show"/><method name="Prev"><arg name="id" type="s" direction="in"/></method><method name="Begin"/><method name="Paste"/></interface>
+<node><interface name="${IFACE}"><method name="Show"/><method name="Tasks"/><method name="Prev"><arg name="id" type="s" direction="in"/></method><method name="Begin"/><method name="Paste"/></interface>
 <interface name="org.freedesktop.DBus.Introspectable"><method name="Introspect"><arg name="xml" type="s" direction="out"/></method></interface>
 <interface name="org.freedesktop.DBus.Peer"><method name="Ping"/></interface></node>`;
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}]/u;
@@ -45,7 +45,12 @@ exec ${fallback.map(q).join(' ')}
 const closePicker = () => new Promise(ok => require('node:child_process').execFile('pkill', ['-x', 'plasma-emojier'], { timeout: 2000 }, () => ok()));
 
 let served = null;
+// Fenster, die über D-Bus aufgehen (Emoji: Show/Prev, Aufgaben: Tasks); jeder Helfer trägt seins ein.
+const hooks = {};
+const hook = (name, fn) => { hooks[name] = fn; };
 async function serve(base, onShow, onPrev) {
+  if (onShow) hooks.Show = onShow;
+  if (onPrev) hooks.Prev = onPrev;
   if (served) return served;
   served = (async () => {
     const inject = require('./inject');
@@ -81,12 +86,16 @@ async function serve(base, onShow, onPrev) {
         if (m.path !== '/tapeo') return bus.replyError(m, 'org.freedesktop.DBus.Error.UnknownObject', m.path);
         if (m.member === 'Show') {
           bus.reply(m, '', []);
-          if (onShow) onShow(); else log('Emoji: Show ohne Fenster');
+          if (hooks.Show) hooks.Show(); else log('Emoji: Show ohne Fenster');
           return;
+        }
+        if (m.member === 'Tasks') {
+          if (!hooks.Tasks) return bus.replyError(m, 'org.freedesktop.DBus.Error.Failed', 'aus');
+          bus.reply(m, '', []); hooks.Tasks(); return;
         }
         if (m.member === 'Prev') {
           bus.reply(m, '', []);
-          if (onPrev && typeof m.body[0] === 'string') onPrev(m.body[0]);
+          if (hooks.Prev && typeof m.body[0] === 'string') hooks.Prev(m.body[0]);
           return;
         }
         if (m.member === 'Begin') {
@@ -120,4 +129,4 @@ async function serve(base, onShow, onPrev) {
   return served;
 }
 
-module.exports = { serve, writeScript, scriptPath, isEmoji, NAME };
+module.exports = { serve, hook, writeScript, scriptPath, isEmoji, NAME };

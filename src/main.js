@@ -18,6 +18,12 @@ const emojikey = require('./emojikey');
 const snip = require('./snip');
 const numlock = require('./numlock');
 const oneout = require('./oneout');
+const tasks = require('./tasks');
+const wake = require('./wake');
+const evening = require('./evening');
+const winfile = require('./winfile');
+const trash = require('./trash');
+const ocr = require('./ocr');
 const phone = require('./phone');
 const drive = require('./drive');
 const updater = require('./updater');
@@ -53,7 +59,7 @@ if (app.setDesktopName) app.setDesktopName(KENNUNG + '.desktop');
 
 const ICONS = path.join(__dirname, '..', 'assets', 'icons');
 const cfgFile = path.join(BASE, 'config.json');
-let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true, sound: false, numlock: false };
+let cfg = { menu: true, desktop: [], original: false, tray: true, autostart: false, welcomed: false, clip: false, emoji: false, autoUpdate: true, sound: false, numlock: false, tasks: false, wake: false, evening: false, winfile: false };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch {}
 snip.setPref(cfg.snipTool);
 // Sprache: Einstellung im Launcher, sonst die des Systems (i18n.js).
@@ -532,12 +538,14 @@ async function runLauncher() {
     if (u.tapeo.ready) tell('t' + u.tapeo.ready, tr('Tapeo {0} ist installiert', u.tapeo.ready), tr('Gilt ab dem nächsten Start von Tapeo.'));
     if (u.tapaint.fresh && u.tapaint.version) tell('p' + u.tapaint.version, tr('Tapaint ist installiert'), tr('Die Tapaint-Kachel öffnet jetzt das Programm.'));
   };
+  let trashOn = false; const peekTrash = () => trash.query().then(v => { trashOn = v; }, () => {});
   const state = () => ({
     lang: i18n.lang, langPref: cfg.lang || '', langs: i18n.LANGS, dict: i18n.dict,
     apps: APPS.map(a => ({ id: a.id, name: a.name, sync: !!a.sync, icon: 'file://' + iconOf(a.id) + '?' + iconStamp(a.id) })),
     logo: 'file://' + iconOf('tapeo'), signedIn: shared.signedIn(), needLogin: cfg.original && !shared.signedIn() && APPS.some(a => a.sync && !fs.existsSync(ownIcon(a.id))), menu: cfg.menu, desktop: cfg.desktop, original: cfg.original, tray: cfg.tray && trayCan, trayCan, gnome: desk.gnome(), clip: cfg.clip, clipInfo: comfort.clipInfo(), emoji: cfg.emoji, emojiPin: require('./emojichrome').getPin(BASE), emojiInfo: emojikey.info(), snip: !!cfg.snip, snipInfo: snip.info(), snipChoice: (() => { try { return snip.choice(); } catch { return { show: false }; } })(), phone: !!cfg.phone, phoneInfo: (() => { try { return phone.status(); } catch { return null; } })(), deskdir: (() => { try { return deskdir.info(BASE); } catch { return { show: false }; } })(), autostart: cfg.autostart, welcome: !cfg.welcomed, tapsi: APPS.map(a => 'file://' + (fs.existsSync(path.join(ICONS, a.id + '.png')) ? path.join(ICONS, a.id + '.png') : path.join(ICONS, 'web.png'))),
     loading: cfg.original ? [...pending] : [], version: app.getVersion(), upd: upd.state(), autoUpdate: cfg.autoUpdate,
     sound: !!cfg.sound, soundInfo: sound.view(), oneout: oneout.active(), oneoutInfo: oneout.info(), numlock: !!cfg.numlock, numlockInfo: numlock.info(),
+    tasks: !!cfg.tasks, tasksInfo: tasks.info(), wake: !!cfg.wake, wakeInfo: wake.info(), evening: !!cfg.evening, eveningInfo: evening.info(), winfile: !!cfg.winfile, trash: trashOn, trashInfo: trash.info(), ocr: ocr.info(),
     verify: (() => { try { const v = require('./verified').state(); return { ...v, hidden: cfg.unverifiedOk === v.key }; } catch { return null; } })(),
     account: shared.signedIn() ? accountView() : null,
     fileIcons: (() => { try { return require('./fileicons').active(); } catch { return []; } })(),
@@ -587,7 +595,7 @@ async function runLauncher() {
   };
 
   const msInside = catalog.insideFor({ url: 'https://www.office.com/', sync: true });
-  ipcMain.handle('state', () => { refreshDrive(); sound.peek().then(send, () => {}); return state(); });
+  ipcMain.handle('state', () => { refreshDrive(); Promise.allSettled([sound.peek(), peekTrash()]).then(send); return state(); });
   // Ton über den Monitor (sound.js): Knopf „Jetzt neu verbinden“ und Infobereich
   const soundFix = async () => { const r = await sound.reconnect('manual'); send(); return r; };
   ipcMain.handle('sound-fix', soundFix);
@@ -619,6 +627,7 @@ async function runLauncher() {
   });
   const save = () => { try { fs.writeFileSync(cfgFile, JSON.stringify(cfg)); } catch {} };
   const showWin = () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } else create(); upd.nudge(cfg.autoUpdate); };
+  const startWake = () => wake.start(r => { send(); if (r.length && Notification.isSupported()) new Notification({ title: r.some(x => !x.ok) ? tr('Nach dem Standby fehlt noch etwas') : tr('Nach dem Standby repariert'), body: r.map(x => x.what).join('\n'), icon: iconOf('tapeo') }).show(); });
   const setTray = () => {
     if (!cfg.tray || !trayCan) { if (tray) { tray.destroy(); tray = null; } return; }
     if (tray) return;
@@ -627,6 +636,7 @@ async function runLauncher() {
       tray.setToolTip('Tapeo');
       tray.setContextMenu(Menu.buildFromTemplate([
         ...APPS.map(a => ({ label: a.name, click: () => startApp(a.id) })), { type: 'separator' },
+        { label: tr('Was hängt hier?'), click: () => tasks.show() },
         { label: tr('Ton neu verbinden'), visible: !oneout.active(), click: () => soundFix().then(r => { if (Notification.isSupported()) new Notification({ title: r.ok ? tr('Ton neu verbunden') : tr('Ton'), body: r.ok ? tr('Der Ausgang wurde neu geöffnet.') : r.msg, icon: iconOf('tapeo') }).show(); }) },
         { type: 'separator' },
         { label: tr('Tapeo öffnen'), click: showWin }, { label: tr('Beenden'), click: () => { quitting = true; app.quit(); } },
@@ -754,6 +764,36 @@ async function runLauncher() {
       if (tray) { tray.destroy(); tray = null; } // Menü neu: „Ton neu verbinden“ gibt es nur ohne diesen Schalter
       setTray(); send(); return r;
     }
+    if (what === 'tasks') {
+      const ok = on ? await tasks.on(BASE) : (await tasks.off(), true);
+      cfg.tasks = !!(on && ok); save(); send();
+      return ok ? { ok: true, msg: on ? tr('Läuft. Strg + Umschalt + Esc zeigt, was bremst.') : tr('Aus. Das Kürzel gehört wieder deiner Oberfläche.') } : { ok: false, msg: tr('Das Kürzel ließ sich nicht einrichten. Details stehen im Protokoll.') };
+    }
+    if (what === 'tasksShow') { tasks.show(); return null; }
+    if (what === 'wake') {
+      cfg.wake = !!on; save(); if (on) startWake(); else wake.stop(); send();
+      return { ok: true, msg: on ? tr('Läuft. Nach dem Standby prüft tapeo, ob alles wieder da ist.') : tr('Aus. tapeo prüft nach dem Standby nichts mehr.') };
+    }
+    if (what === 'evening') {
+      if (on && !evening.info().can) return { ok: false, msg: evening.info().how };
+      cfg.evening = !!on; save(); if (on) await evening.start(cfg.eveningOpts); else await evening.off(); send();
+      return { ok: true, msg: on ? tr('Läuft. Mit „Vorschau“ siehst du es sofort.') : tr('Aus. Farben, Hintergrundbild und Dunkelmodus sind wie vorher.') };
+    }
+    if (what === 'eveningOpts') { cfg.eveningOpts = evening.norm({ ...cfg.eveningOpts, ...on }); save(); if (cfg.evening) await evening.change(cfg.eveningOpts); send(); return null; }
+    if (what === 'eveningShow') { if (!cfg.evening) return { ok: false, msg: tr('Erst einschalten.') }; await evening.show(); send(); return { ok: true, msg: tr('Das war ein ganzer Abend im Zeitraffer.') }; }
+    if (what === 'winfile') {
+      let ok = true; try { if (on) ok = winfile.on(BASE); else winfile.off(BASE); } catch (e) { log('Windows-Datei:', e.message); ok = false; }
+      cfg.winfile = !!(on && ok); save(); send();
+      return ok ? { ok: true, msg: on ? tr('Läuft. Doppelklick auf eine .exe oder .msi erklärt, was zu tun ist.') : tr('Aus. Windows-Programme öffnen wieder wie vorher.') } : { ok: false, msg: tr('Deine Oberfläche hat die Einstellung nicht übernommen.') };
+    }
+    if (what === 'trash') {
+      const ok = await trash.set(!!on).catch(() => false); await peekTrash(); send();
+      return ok ? { ok: true, msg: on ? tr('Der Papierkorb liegt auf dem Desktop.') : tr('Der Papierkorb ist vom Desktop weg.') } : { ok: false, msg: tr('Deine Oberfläche hat die Einstellung nicht übernommen.') };
+    }
+    if (what === 'ocr') {
+      const r = await ocr.setup(); send();
+      return r.ok ? { ok: true, msg: tr('Fertig. Beim Aufziehen in Spectacle auf „Text extrahieren“ klicken.') } : { ok: false, msg: r.cancelled ? tr('Installation abgebrochen.') : tr('Ging nicht: {0}', r.msg) };
+    }
     if (what === 'numlock') {
       const r = on ? await numlock.on() : (await numlock.off(), { ok: true });
       cfg.numlock = !!(on && r.ok); save(); send();
@@ -870,7 +910,9 @@ async function runLauncher() {
     return { ok: true, msg: on ? tr('{0} liegt jetzt auf dem Desktop.', a.name) : tr('{0} ist vom Desktop weg.', a.name) };
   });
 
-  if ((!process.argv.includes('--hidden') && !process.argv.includes('--send')) || !cfg.tray || !trayCan) create();
+  // Nur für ein einzelnes Fenster gestartet (Aufgaben, Windows-Datei, Senden): den Launcher nicht dazu aufmachen
+  const single = process.argv.includes('--tasks') || !!winfile.fileArg(process.argv);
+  if (!single && ((!process.argv.includes('--hidden') && !process.argv.includes('--send')) || !cfg.tray || !trayCan)) create();
   downloads();
   // Holt eine App ihr Original-Symbol, Starter und Kacheln nachziehen.
   try { fs.mkdirSync(path.join(BASE, 'icons'), { recursive: true }); let t; fs.watch(path.join(BASE, 'icons'), () => { clearTimeout(t); t = setTimeout(() => { integ(); send(); try { const fi = require('./fileicons').active(); if (fi.length) fileIcons(fi); } catch {} }, 800); }); } catch {}
@@ -887,14 +929,24 @@ async function runLauncher() {
   } }).catch(e => log('Ton:', e.message));
   // Mit „Ein Ausgang pro Gerät“ gibt es nichts mehr neu zu verbinden (oneout.js); der Beobachter ruht dann.
   if (cfg.sound && !oneout.active()) startSound();
-  try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); numlock.resumed(); }); } catch {}
+  try { require('electron').powerMonitor.on('resume', () => { if (cfg.sound) sound.resumed(); numlock.resumed(); wake.resumed(); if (cfg.evening) evening.tick(); }); require('electron').powerMonitor.on('suspend', () => wake.suspend()); } catch {}
   if (cfg.emoji) { emojikey.refresh(); if (desk.kde()) startEmoji(); }
   if (cfg.snip) snip.refresh();
   if (cfg.numlock) numlock.refresh().catch(e => log('Numblock:', e.message));
+  tasks.init({ icon: iconOf('tapeo'), theme: systheme.apply });
+  if (cfg.tasks) tasks.refresh(BASE).catch(e => log('Aufgaben:', e.message));
+  if (cfg.wake) startWake();
+  if (cfg.evening) evening.start(cfg.eveningOpts);
+  if (cfg.winfile) winfile.refresh();
+  const winArgs = argv => {
+    if (argv.includes('--tasks')) { tasks.show(); return true; }
+    const f = winfile.fileArg(argv); if (!f) return false;
+    winfile.show(f, { icon: iconOf('tapeo'), theme: systheme.apply, env: updater.cleanEnv, open: startApp }); return true;
+  };
   if (cfg.phone) { phone.start({ base: BASE, onChange: send }).catch(e => log('Handy:', e.message)); phone.fileMenu(true); }
   const sendFromArgs = argv => { const a = phone.sendArgs(argv); if (!a) return false; if (!cfg.phone) { cfg.phone = true; save(); phone.start({ base: BASE, onChange: send }).catch(() => {}); } phone.sendUi(a); return true; };
-  app.on('second-instance', (_e, argv) => { if (!sendFromArgs(argv)) showWin(); });
-  sendFromArgs(process.argv);
+  app.on('second-instance', (_e, argv) => { if (!winArgs(argv) && !sendFromArgs(argv)) showWin(); });
+  if (!winArgs(process.argv)) sendFromArgs(process.argv);
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   if (process.env.TAPEO_TEST_CLICK) setTimeout(() => startApp(process.env.TAPEO_TEST_CLICK), 1500);
   // Starter immer anlegen: die Taskleiste braucht sie für die Symbole.
@@ -911,10 +963,11 @@ async function runLauncher() {
     comfort.stopClip();
     sound.stop();
     numlock.stop();
+    wake.stop();
     if (emojiUi && desk.kde()) require('./kwin').untrack();
     if (saved) return;
     e.preventDefault(); saved = true;
-    Promise.race([shared.flush(), new Promise(ok => setTimeout(ok, 2000))]).finally(() => app.quit());
+    Promise.race([Promise.allSettled([shared.flush(), evening.quit()]), new Promise(ok => setTimeout(ok, 2000))]).finally(() => app.quit());
   });
   send();
   fetchIcons();
@@ -995,13 +1048,14 @@ async function runEmoji() {
 
 async function runDiag() {
   await app.whenReady();
-  const tools = ['numlockx', 'xdotool', 'wtype', 'wl-copy', 'wl-paste', 'pactl', 'wpctl', 'gdbus', 'dbus-send', 'pkexec', 'systemd-run', 'xdg-mime', 'gio', 'gsettings',
+  const tools = ['bluetoothctl', 'nmcli', 'kscreen-doctor', 'xrandr', 'plasma-apply-colorscheme', 'flatpak', 'wine', 'tesseract', 'numlockx', 'xdotool', 'wtype', 'wl-copy', 'wl-paste', 'pactl', 'wpctl', 'gdbus', 'dbus-send', 'pkexec', 'systemd-run', 'xdg-mime', 'gio', 'gsettings',
     'kwriteconfig6', 'qdbus6', 'spectacle', 'plasma-emojier', 'flameshot', 'gnome-screenshot', 'xfce4-screenshooter', 'journalctl', 'xdg-user-dirs-update'];
   const safe = f => { try { return f(); } catch (e) { return { error: e.message }; } };
   const out = {
     version: app.getVersion(), desktop: desk.names() || '(leer)', session: desk.wayland() ? 'wayland' : 'x11', kde: desk.kde(), gnome: desk.gnome(),
     platform: app.commandLine.getSwitchValue('ozone-platform') || process.env.ELECTRON_OZONE_PLATFORM_HINT || 'auto',
     tray: await desk.trayOk(), clip: safe(() => comfort.clipInfo()), emoji: safe(() => emojikey.info()), snip: safe(() => snip.info()), numlock: safe(() => numlock.info()),
+    tasks: safe(() => tasks.info()), wake: safe(() => wake.info()), evening: safe(() => evening.info()), trash: safe(() => trash.info()), ocr: safe(() => ocr.info()),
     deskdir: safe(() => deskdir.info(BASE)), install: process.env.APPIMAGE ? 'appimage' : (safe(() => updater.pkgKind()) || 'dev'),
     fuse2: fuseOk(), usernsBlocked: usernsBlocked(), sandbox: !app.commandLine.hasSwitch('no-sandbox'),
     tools: Object.fromEntries(tools.map(t => [t, desk.has(t)])),

@@ -42,7 +42,7 @@ const res = r => { if (r && r.msg) toast(r.msg, r.ok === false ? 'err' : (r.warn
 async function flip(input, what) {
   const on = input.checked;
   input.classList.add('busy'); input.disabled = true;
-  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound', 'phone', 'numlock', 'oneout'].includes(what)) toast(on ? tr('Wird eingerichtet …') : tr('Wird ausgeschaltet …'), 'busy');
+  if (['emoji', 'clip', 'snip', 'deskdir', 'office', 'sound', 'phone', 'numlock', 'oneout', 'tasks', 'evening', 'winfile'].includes(what)) toast(on ? tr('Wird eingerichtet …') : tr('Wird ausgeschaltet …'), 'busy');
   try { res(await window.tapeo.integrate(what, on)); } catch (e) { toast(tr('Ging nicht: {0}', e.message), 'err'); }
   input.classList.remove('busy'); input.disabled = false;
 }
@@ -134,6 +134,20 @@ function paint(s) {
   const oo = s.oneoutInfo || { can: false, how: '' };
   $('oneout').checked = !!s.oneout; $('oneout').disabled = !oo.can && !s.oneout; $('oneoutHow').textContent = oo.how;
   $('fSound').hidden = !!s.oneout; // dann gibt es nichts mehr neu zu verbinden
+  $('tasks').checked = !!s.tasks; $('tasks').disabled = !s.tasksInfo.can && !s.tasks; $('tasksHow').textContent = s.tasksInfo.how;
+  $('wake').checked = !!s.wake; $('wake').disabled = !s.wakeInfo.can && !s.wake;
+  const wl = s.wakeInfo.last;
+  $('wakeHow').textContent = s.wakeInfo.how + (wl ? ' ' + tr('Zuletzt geprüft {0}: {1}.', when(wl.at), wl.did.length ? wl.did.map(x => x.what).join(', ') : tr('alles da')) : '');
+  $('winfile').checked = !!s.winfile;
+  $('trash').checked = !!s.trash; $('trash').disabled = !s.trashInfo.can; $('trashHow').textContent = s.trashInfo.how;
+  const ev = s.eveningInfo, eo = ev.opts;
+  $('evening').checked = !!s.evening; $('evening').disabled = !ev.can && !s.evening; $('evHow').textContent = ev.how;
+  for (const [id, k] of [['evWarm', 'warm'], ['evWall', 'wall'], ['evDark', 'dark']]) { $(id).checked = eo[k] && ev.parts[k]; $(id).disabled = !ev.parts[k]; }
+  if (document.activeElement !== $('evWhen')) $('evWhen').value = eo.when;
+  if (document.activeElement !== $('evStrength')) $('evStrength').value = eo.strength;
+  $('evStrength').disabled = !eo.warm || !ev.parts.warm; $('evShow').disabled = !s.evening;
+  $('ocrRow').hidden = !s.ocr.show; $('ocrGet').hidden = s.ocr.ready || !s.ocr.can;
+  $('ocrTxt').textContent = s.ocr.ready ? tr('Text aus dem Bild kopieren: beim Aufziehen auf „Text extrahieren“ klicken.') : tr('Spectacle kann auch Text aus dem Bild kopieren. Dafür fehlt noch die Texterkennung für deine Sprache.');
   const nl = s.numlockInfo || { can: false, how: '' };
   $('numlock').checked = !!s.numlock; $('numlock').disabled = !nl.can && !s.numlock; $('numlockHow').textContent = nl.how;
   // Handy: Zustand in Zeilen, jede mit ✓ oder Hinweis, damit „wird nicht gefunden“ einen Grund hat
@@ -218,7 +232,12 @@ $('back').addEventListener('click', () => showSettings(false));
 $('login').addEventListener('click', () => window.tapeo.login());
 $('logout').addEventListener('click', async () => { await window.tapeo.logout(); toast(tr('Abgemeldet. Alle Apps sind jetzt abgemeldet.')); });
 $('account').addEventListener('click', () => window.tapeo.account());
-for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['numlock', 'numlock'], ['oneout', 'oneout'], ['phone', 'phone'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, what] of [['menu', 'menu'], ['tray', 'tray'], ['orig', 'original'], ['auto', 'autostart'], ['clip', 'clip'], ['emoji', 'emoji'], ['snip', 'snip'], ['sound', 'sound'], ['numlock', 'numlock'], ['oneout', 'oneout'], ['tasks', 'tasks'], ['wake', 'wake'], ['evening', 'evening'], ['winfile', 'winfile'], ['trash', 'trash'], ['phone', 'phone'], ['deskdir', 'deskdir'], ['office', 'office'], ['autoUpd', 'autoUpdate'], ['emojiPin', 'emojiPin']]) $(id).addEventListener('change', e => flip(e.target, what));
+for (const [id, k] of [['evWarm', 'warm'], ['evWall', 'wall'], ['evDark', 'dark']]) $(id).addEventListener('change', e => window.tapeo.integrate('eveningOpts', { [k]: e.target.checked }));
+for (const [id, k] of [['evWhen', 'when'], ['evStrength', 'strength']]) $(id).addEventListener('change', e => { const v = e.target.value; e.target.blur(); window.tapeo.integrate('eveningOpts', { [k]: v }); });
+$('evShow').addEventListener('click', async e => { e.target.disabled = true; toast(tr('Ein Abend im Zeitraffer …'), 'busy'); res(await window.tapeo.integrate('eveningShow', true)); });
+$('tasksShow').addEventListener('click', () => window.tapeo.integrate('tasksShow', true));
+$('ocrGet').addEventListener('click', async e => { e.target.disabled = true; toast(tr('Wird installiert, dein System fragt nach dem Passwort …'), 'busy'); try { res(await window.tapeo.integrate('ocr', true)); } finally { e.target.disabled = false; } });
 window.tapeo.onState(paint);
 window.tapeo.state().then(paint);
 $('reicons').addEventListener('click', () => { window.tapeo.reicons(); toast(tr('Symbole werden neu geholt …')); });

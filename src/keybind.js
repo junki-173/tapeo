@@ -35,17 +35,17 @@ function backend() {
   if (desk.gnome() && desk.has('gsettings')) return 'gnome';
   return null;
 }
-// Kürzel als { shift, key } mit Super/Meta immer dabei; key ist ein X-Keysym-Name ('period', 's').
+// Kürzel als { shift, key } mit Super/Meta, oder { ctrl, shift, key } mit Strg statt Meta; key ist ein X-Keysym-Name.
 const fmt = {
-  xfce: k => (k.shift ? '<Shift>' : '') + '<Super>' + k.key,
-  cinnamon: k => (k.shift ? '<Shift>' : '') + '<Super>' + k.key,
-  mate: k => '<Mod4>' + (k.shift ? '<Shift>' : '') + k.key,
-  sway: k => 'Mod4+' + (k.shift ? 'Shift+' : '') + k.key,
-  hyprland: k => (k.shift ? 'SUPER SHIFT' : 'SUPER') + ',' + k.key,
-  labwc: k => 'W-' + (k.shift ? 'S-' : '') + k.key,
-  gnome: k => '<Super>' + (k.shift ? '<Shift>' : '') + k.key,
+  xfce: k => k.ctrl ? '<Primary>' + (k.shift ? '<Shift>' : '') + k.key : (k.shift ? '<Shift>' : '') + '<Super>' + k.key,
+  cinnamon: k => k.ctrl ? '<Primary>' + (k.shift ? '<Shift>' : '') + k.key : (k.shift ? '<Shift>' : '') + '<Super>' + k.key,
+  mate: k => (k.ctrl ? '<Control>' : '<Mod4>') + (k.shift ? '<Shift>' : '') + k.key,
+  sway: k => (k.ctrl ? 'Ctrl+' : 'Mod4+') + (k.shift ? 'Shift+' : '') + k.key,
+  hyprland: k => (k.ctrl ? 'CTRL' : 'SUPER') + (k.shift ? ' SHIFT' : '') + ',' + k.key,
+  labwc: k => (k.ctrl ? 'C-' : 'W-') + (k.shift ? 'S-' : '') + k.key,
+  gnome: k => (k.ctrl ? '<Control>' : '<Super>') + (k.shift ? '<Shift>' : '') + k.key,
 };
-const label = k => 'Meta + ' + (k.shift ? 'Umschalt + ' : '') + ({ period: '.' }[k.key] || k.key.toUpperCase());
+const label = k => (k.ctrl ? 'Strg + ' : 'Meta + ') + (k.shift ? 'Umschalt + ' : '') + ({ period: '.' }[k.key] || k.key.toUpperCase());
 
 const gvList = s => (s || '').trim().replace(/^@as\s*/, '').match(/'([^']*)'/g)?.map(x => x.slice(1, -1)) || [];
 const gvStr = a => '[' + a.map(x => `'${String(x).replace(/'/g, "\\'")}'`).join(', ') + ']';
@@ -172,7 +172,7 @@ async function query(id, key) {
     } else if (b === 'hyprland') {
       const j = JSON.parse(await run('hyprctl', ['binds', '-j']) || '[]');
       const [mods, key2] = k.split(',');
-      const hit = j.find(x => x.key === key2 && x.dispatcher === 'exec' && (x.modmask === (mods.includes('SHIFT') ? 65 : 64)));
+      const hit = j.find(x => x.key === key2 && x.dispatcher === 'exec' && (x.modmask === (mods.includes('CTRL') ? 4 : 64) + (mods.includes('SHIFT') ? 1 : 0)));
       cmd = hit ? hit.arg : null;
     } else if (b === 'gnome') {
       const list = gvList(await run('gsettings', ['get', GN, 'custom-keybindings']));

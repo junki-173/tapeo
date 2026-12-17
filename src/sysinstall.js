@@ -44,10 +44,13 @@ function manual(progs) {
 function can() { return !!family() && desk.has('pkexec'); }
 
 // Installieren; liefert { ok, msg }. Abbruch der Passwortabfrage ist kein Fehler im Protokoll, nur „abgebrochen“.
-function install(progs) {
+const install = progs => run(progs.map(p => pkgName(p, family())), progs);
+// Pakete mit ihren fertigen Namen (ocr.js, winfile.js); progs: Programme, die danach da sein müssen
+const installPkgs = (pkgs, progs = []) => run(pkgs, progs);
+function run(pkgs, progs) {
   const f = family();
   if (!f) return Promise.resolve({ ok: false, msg: 'Paketverwaltung nicht erkannt' });
-  const a = argv(f, progs.map(p => pkgName(p, f)));
+  const a = argv(f, pkgs);
   if (!desk.has('pkexec')) return Promise.resolve({ ok: false, msg: 'Ohne pkexec – bitte selbst ausführen: sudo ' + a.join(' ') });
   log('Installiere über pkexec:', a.join(' '));
   return new Promise(res => {
@@ -61,10 +64,10 @@ function install(progs) {
       if (code === 126 || code === 127) { log('Installation abgebrochen (pkexec', code + ')'); return res({ ok: false, cancelled: true, msg: 'abgebrochen' }); }
       if (code !== 0) { log('Installation fehlgeschlagen:', code, out.trim().split('\n').slice(-5).join(' | ')); return res({ ok: false, msg: out.trim().split('\n').pop() || 'Fehler ' + code }); }
       const missing = progs.filter(x => !desk.has(x));
-      log('Installiert:', progs.join(', '), missing.length ? '(fehlt danach noch: ' + missing.join(', ') + ')' : '');
+      log('Installiert:', pkgs.join(', '), missing.length ? '(fehlt danach noch: ' + missing.join(', ') + ')' : '');
       res(missing.length ? { ok: false, msg: 'nach der Installation nicht gefunden: ' + missing.join(', ') } : { ok: true });
     });
   });
 }
 
-module.exports = { family, install, manual, can, pkgName, argv };
+module.exports = { family, install, installPkgs, manual, can, pkgName, argv };

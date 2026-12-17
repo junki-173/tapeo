@@ -42,6 +42,7 @@
         <span class="ftx"><b>Ausschnitt mit Meta + Umschalt + S</b><span>Bereich aufziehen, schon liegt das Bild in der Zwischenablage.</span></span>
         <input type="checkbox" id="snip" class="sw" aria-label="Ausschnitt mit Meta + Umschalt + S">
         <div class="fmore"><p>Wie das Snipping Tool unter Windows (Win + Umschalt + S). tapeo legt das Kürzel auf das Bildschirmfoto-Werkzeug deiner Oberfläche oder, wenn du willst, auf Spectacle. Ausschalten gibt das Kürzel zurück.</p><p class="fhow" id="snipHow"></p>
+          <span class="frow" id="ocrRow" hidden><span class="mut" id="ocrTxt"></span><button id="ocrGet" class="small">Texterkennung einrichten</button></span>
           <div class="tchoice" id="snipTool" hidden role="radiogroup" aria-label="Werkzeug">
             <b>Werkzeug</b>
             <label><input type="radio" name="snipTool" value="native"> <span id="snipNative">Werkzeug deiner Oberfläche</span></label>
@@ -54,6 +55,43 @@
         <span class="ftx"><b>Numblock immer an</b><span>Der Ziffernblock tippt nach dem Anmelden sofort Zahlen.</span></span>
         <input type="checkbox" id="numlock" class="sw" aria-label="Numblock immer an">
         <div class="fmore"><p>Wie unter Windows ist Num nach jeder Anmeldung an. Die Num-Taste geht weiter: Drückst du sie, bleibt der Ziffernblock bis zur nächsten Anmeldung aus.</p><p>Manche kleinen Laptops ohne Ziffernblock tippen mit Num Zahlen statt Buchstaben. Dann lass den Schalter aus.</p><p class="fhow" id="numlockHow"></p></div>
+      </div>
+      <div class="feat" id="fTasks">
+        <span class="fico fc-tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l2.5-7 4.5 12 2.5-5H21" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="ftx"><b>Was hängt hier?</b><span>Strg + Umschalt + Esc zeigt, was bremst, und beendet es.</span></span>
+        <input type="checkbox" id="tasks" class="sw" aria-label="Was hängt hier?">
+        <div class="fmore"><p>Wie der Task-Manager unter Windows, nur kürzer: Oben steht, welches Programm gerade bremst, daneben der Knopf zum Beenden. Reagiert es darauf nicht, geht es auch sofort. Was dein System zum Laufen braucht, lässt sich hier nicht beenden.</p><p class="fhow" id="tasksHow"></p><span class="frow"><button id="tasksShow" class="small">Jetzt öffnen</button></span></div>
+      </div>
+      <div class="feat" id="fWake">
+        <span class="fico fc-wake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v7M7 6.2a8 8 0 1 0 10 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="ftx"><b>Aufwachen ohne Macken</b><span>Nach dem Standby sind Bluetooth, WLAN und Monitore wieder da.</span></span>
+        <input type="checkbox" id="wake" class="sw" aria-label="Aufwachen ohne Macken">
+        <div class="fmore"><p>tapeo merkt sich, was vor dem Standby verbunden war und wie die Monitore standen. Fehlt danach etwas, verbindet es das neu und sagt kurz Bescheid. Ist alles da, passiert nichts.</p><p class="fhow" id="wakeHow"></p></div>
+      </div>
+      <div class="feat" id="fEven">
+        <span class="fico fc-even"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M6.5 14.5a5.5 5.5 0 0 1 11 0M12 3.5v2.2M4.6 7.6l1.6 1.5M19.4 7.6l-1.6 1.5M8 21.2h8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="ftx"><b>Sanfter Abend</b><span>Farben, Hintergrundbild und Programme wechseln langsam in den Abend.</span></span>
+        <input type="checkbox" id="evening" class="sw" aria-label="Sanfter Abend">
+        <div class="fmore"><p>Kein Umschalten auf einen Schlag: Über etwa zwei Stunden wird der ganze Bildschirm wärmer, auch Firefox, und das Hintergrundbild dunkler. Erst spät wechseln die Programme auf dunkel, denn sie kennen nur hell oder dunkel. Morgens läuft alles rückwärts.</p>
+          <div class="evo">
+            <label><span>Wann</span><select id="evWhen"><option value="sun">mit der Sonne</option><option value="18">ab 18 Uhr</option><option value="19">ab 19 Uhr</option><option value="20">ab 20 Uhr</option><option value="21">ab 21 Uhr</option><option value="22">ab 22 Uhr</option></select></label>
+            <label><input type="checkbox" id="evWarm"><span>Wärmere Farben</span><select id="evStrength" aria-label="Stärke"><option value="mild">leicht</option><option value="mid">mittel</option><option value="strong">kräftig</option></select></label>
+            <label><input type="checkbox" id="evWall"><span>Hintergrundbild abdunkeln</span></label>
+            <label><input type="checkbox" id="evDark"><span>Programme auf dunkel stellen</span></label>
+          </div>
+          <span class="frow"><button id="evShow" class="small">Vorschau</button></span><p class="fhow" id="evHow"></p></div>
+      </div>
+      <div class="feat" id="fWinf">
+        <span class="fico fc-win"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 9h17M9.5 12.2l5 2.8-5 2.8z" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="ftx"><b>Windows-Programme verstehen</b><span>Doppelklick auf .exe oder .msi zeigt das passende Linux-Programm.</span></span>
+        <input type="checkbox" id="winfile" class="sw" aria-label="Windows-Programme verstehen">
+        <div class="fmore"><p>Heruntergeladene Windows-Programme installieren sich unter Linux nicht von selbst. tapeo erkennt die Datei, nennt das Linux-Gegenstück und installiert es auf Klick. Kennt es keins, hilft es beim Suchen oder startet die Datei mit Bottles oder Wine.</p></div>
+      </div>
+      <div class="feat" id="fTrash">
+        <span class="fico fc-trash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.8v5M13.8 10.8v5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="ftx"><b>Papierkorb auf dem Desktop</b><span>Gelöschtes liegt da, wo man es sucht.</span></span>
+        <input type="checkbox" id="trash" class="sw" aria-label="Papierkorb auf dem Desktop">
+        <div class="fmore"><p class="fhow" id="trashHow"></p></div>
       </div>
       <div class="feat" id="fPhone">
         <span class="fico fc-phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.8" width="10" height="18.4" rx="2.2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M10.5 18h3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M3 9.5c1.2-1.2 1.2-3.8 0-5M20.8 4.5c-1.2 1.2-1.2 3.8 0 5" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></span>

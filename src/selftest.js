@@ -1,4 +1,4 @@
-// tapeo --selftest[=clip,emoji,snip,numlock,deskdir,tray]: prüft die Helfer gegen die laufende Oberfläche, so wie ein Klick
+// tapeo --selftest[=clip,emoji,snip,numlock,tasks,evening,trash,winfile,deskdir,tray]: prüft die Helfer gegen die laufende Oberfläche, so wie ein Klick
 // im Launcher sie einschaltet, und misst die Wirkung von außen (Seb, 07.12.2026: „es muss auch die Funktionen testen“):
 //   clip     an: mit Bordmitteln kopieren → steht in der Markier-Zwischenablage; aus: wird nicht mehr gespiegelt
 //   emoji    an: Meta + . ist im Kürzeldienst der Oberfläche eingetragen und zeigt auf einen ausführbaren Befehl; aus: weg
@@ -156,6 +156,43 @@ async function run({ only, cfg, base }) {
       if (i.mode !== 'x11' && !was) check('numlock', 'ausschalten stellt den alten Wert zurück', after === before || (i.mode === 'kde' && before === 'null' && after === '"2"'), before + ' → ' + after);
       if (was) await num.on();
     }
+  }
+
+  // ---------- Was hängt hier?, Sanfter Abend, Papierkorb, Windows-Programme ----------
+  if (want('tasks')) {
+    const tasks = require('./tasks');
+    if (!tasks.info().can) skip('tasks', 'kein Kürzeldienst');
+    else if (cfg.tasks) check('tasks', 'Kürzel ist eingetragen', (await tasks.query()).bound);
+    else {
+      const ok = await tasks.on(base); const q = await tasks.query();
+      check('tasks', 'Strg + Umschalt + Esc ist eingetragen', ok && q.bound, q.cmd || q.error);
+      await tasks.off(); check('tasks', 'nach dem Ausschalten ausgetragen', !(await tasks.query()).bound);
+    }
+    const p = require('./proc'), a = p.sample(); await new Promise(r => setTimeout(r, 500)); const r = p.rank(p.groups(a, p.sample()));
+    check('tasks', 'Prozesse gemessen', r.list.length > 0 && r.mem.total > 0, r.list.length + ' Programme');
+  }
+  if (want('evening')) {
+    const ev = require('./evening'), i = ev.info();
+    if (!i.can) skip('evening', 'hier nichts einstellbar');
+    else if (cfg.evening) skip('evening', 'ist an, wird nicht angefasst');
+    else {
+      const gs = () => desk.has('gsettings') ? desk.run('gsettings', ['get', 'org.gnome.desktop.interface', 'color-scheme']) : null;
+      const look = async () => JSON.stringify([desk.kde() ? require('./ini').iniGet((() => { try { return require('node:fs').readFileSync(require('node:path').join(process.env.XDG_CONFIG_HOME || require('node:os').homedir() + '/.config', 'kdeglobals'), 'utf8'); } catch { return ''; } })(), 'Colors:Window', 'BackgroundNormal') : await gs()]);
+      const before = await look(); await ev.start({ when: '20' }); await ev.setLevel(1); const night = await look(); await ev.off(); const after = await look();
+      process.stdout.write('info   evening: ' + JSON.stringify({ parts: i.parts, mode: ev.warmMode(), before, night, after }) + '\n');
+      if (i.parts.dark) check('evening', 'Programme werden dunkel', night !== before, before + ' → ' + night);
+      check('evening', 'ausschalten stellt hell/dunkel zurück', after === before || (desk.kde() && before === '[null]'), after);
+    }
+  }
+  if (want('trash')) {
+    const trash = require('./trash');
+    if (!trash.info().can) skip('trash', trash.mode());
+    else { const was = await trash.query(); check('trash', 'umschalten (' + trash.mode() + ')', await trash.set(!was)); check('trash', 'zurück', await trash.set(was)); }
+  }
+  if (want('winfile')) {
+    const wf = require('./winfile');
+    if (cfg.winfile) check('winfile', 'Standard für .exe und .msi', wf.active());
+    else { check('winfile', 'Standard für .exe und .msi', wf.on(base)); wf.off(base); check('winfile', 'ausschalten gibt die Dateitypen zurück', !wf.active()); }
   }
 
   // ---------- Ordner „Desktop“ ----------
